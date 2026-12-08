@@ -1,0 +1,2281 @@
+---
+title: "Camera-Free Room Occupancy Detection"
+author: "Love Romelyn Odarve | BSDS 2B"
+date: "December 1, 2026"
+
+fontsize: 11pt
+
+output:
+  pdf_document:
+    toc: false
+    number_sections: false
+    latex_engine: pdflatex
+    fig_caption: true
+
+geometry: margin=1in
+
+header-includes:
+  - "\\usepackage{graphicx}"
+  - "\\usepackage{titling}"
+  - "\\usepackage{setspace}"
+  - "\\usepackage{booktabs}"
+  - "\\usepackage{array}"
+  - "\\usepackage{tabularx}"
+  - "\\usepackage{float}"
+  - "\\usepackage{caption}"
+  - "\\usepackage{fvextra}"
+  - "\\fvset{fontsize=\\small,breaklines=true,breakanywhere=true}"
+  - "\\floatplacement{figure}{H}"
+  - "\\floatplacement{table}{H}"
+  - "\\captionsetup{font=small,labelfont=bf}"
+
+  - "\\pretitle{\\begin{center}\\IfFileExists{logo.png}{\\includegraphics[width=4.0cm]{logo.png}\\\\[0.70cm]}{\\vspace*{1.5cm}}{\\Large DS211}\\\\[0.20cm]{\\large Linear and Nonlinear Models}\\\\[0.20cm]{\\normalsize PIT: A Research Poster Exhibition}\\\\[0.55cm]\\rule{0.72\\linewidth}{0.5pt}\\\\[0.55cm]\\LARGE\\bfseries}"
+
+  - "\\posttitle{\\par\\vspace{0.18cm}{\\large\\bfseries Evaluating Minimal Environmental Sensor Combinations Through Logistic Regression}\\par\\vspace{0.15cm}\\rule{0.72\\linewidth}{0.5pt}\\end{center}}"
+
+  - "\\preauthor{\\begin{center}\\normalsize\\vspace{0.25cm}}"
+  - "\\postauthor{\\par\\end{center}}"
+
+  - "\\predate{\\begin{center}\\normalsize\\vspace{-0.05cm}}"
+  - "\\postdate{\\par\\end{center}\\vfill\\begin{center}\\small Department of Data Science\\\\[0.08cm]University of Science and Technology of Southern Philippines\\\\[0.08cm]Cagayan de Oro City\\end{center}\\newpage}"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 6.5,
+  fig.height = 4,
+  out.width = "0.88\\linewidth",
+  fig.align = "center",
+  fig.pos = "H"
+)
+options(scipen = 999, digits = 4)
+```
+
+\pagenumbering{roman}
+
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+This study evaluates whether a small combination of environmental sensor types can reliably detect room occupancy without using camera-based monitoring. The analysis uses 10,129 observations from the UCI Room Occupancy Estimation dataset. The original occupancy count was converted into a binary outcome, where zero represents an unoccupied room and one or more occupants represent an occupied room. Five logistic regression models were developed using progressively larger combinations of CO2, temperature, light, PIR motion, and sound sensor measurements. A chronological split was used, with the first five recording dates assigned to training and the final two dates reserved for testing. The operating thresholds were selected using leave-one-recording-date-out predictions from the training data. The selected two-sensor model uses CO2 and average temperature. Across both testing dates, it achieved **96.53% accuracy**. However, because one testing date contains no occupied observations, the date containing both occupancy classes is also reported separately. On **2018/01/10**, the model achieved **92.88% accuracy**, **87.07% sensitivity**, **95.31% specificity**, and an **87.82% F1-score**. The findings indicate that a simpler sensor combination can provide useful occupancy predictions in the tested experimental setting. However, the single-room dataset, limited recording dates, class imbalance, and time dependence limit generalization. Further testing in actual buildings is recommended before using the model for automated energy management.
+
+**Keywords:** occupancy detection, logistic regression, Generalized Linear Model, environmental sensors, CO2, temperature, smart buildings, energy management, privacy-conscious sensing
+
+\newpage
+\setcounter{tocdepth}{1}
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+# I. Defining the Research Problem
+
+## Research title
+
+**Camera-Free Room Occupancy Detection: Evaluating Minimal Environmental Sensor Combinations Through Logistic Regression**
+
+## Background of the real-world situation
+
+Buildings use electricity for lighting, ventilation, cooling, and other daily operations. However, some of these systems may continue running even when rooms are empty. This can lead to unnecessary energy use, especially in classrooms, offices, meeting rooms, and other shared spaces. One possible way to improve building operation is to use occupancy detection. If a system can identify whether a room is occupied, it can provide information that may support demand-based lighting and ventilation controls.
+
+Traditional occupancy monitoring may use cameras or other systems that collect information about people. Although these methods can be effective, they may raise privacy concerns. Environmental sensors provide another option. They measure conditions inside a room, such as carbon dioxide concentration, temperature, light intensity, sound level, and motion. These measurements may contain patterns that are associated with the presence of people without requiring a camera-based monitoring system.
+
+This study investigates whether a small combination of environmental sensor types can reliably distinguish an occupied room from an unoccupied room. It focuses on binary occupancy detection rather than estimating the exact number of people. The analysis uses logistic regression, a Generalized Linear Model (GLM) suitable for a binary outcome.
+
+## Statement of the problem
+
+The main problem addressed in this investigation is the need for a practical and privacy-conscious way to detect room occupancy. Using many sensors may improve the amount of information available to a model, but it can also increase installation cost, maintenance needs, and system complexity. Therefore, it is useful to determine whether a smaller set of sensor types can provide reliable occupancy predictions.
+
+The study does not assume that adding more sensors will always improve the final system. Instead, it compares progressively larger sensor combinations and examines whether the additional information leads to a meaningful improvement in performance on later observations.
+
+## Research question
+
+The central research question is:
+
+**What is the minimum combination of environmental sensor types that can reliably detect whether a room is occupied or unoccupied using logistic regression?**
+
+\newpage
+
+The supporting questions are:
+
+1.  How do carbon dioxide, temperature, light, sound, and motion measurements differ between occupied and unoccupied observations?
+2.  How does the predictive performance of logistic regression change as additional sensor types are included?
+3.  Which sensor combination provides a useful balance between predictive performance, model stability, and simplicity?
+4.  Can the selected model maintain its performance when evaluated on later recording dates that were not used during model fitting?
+
+## Research objectives
+
+This investigation aims to:
+
+1.  Examine the relationship between room occupancy and selected environmental sensor measurements.
+2.  Develop competing binary logistic regression models using different combinations of sensor types.
+3.  Compare the models using model-fit measures, classification metrics, probability-based metrics, and a chronological testing set.
+4.  Identify a practical sensor combination that provides a reliable balance between detection performance and system simplicity.
+5.  Explain the limitations of the selected model and discuss how its findings may support future smart-building applications.
+
+## Research hypotheses
+
+For the selected two-predictor model, the statistical hypotheses are:
+
+- **Null hypothesis (H0):** Carbon dioxide concentration and average temperature do not provide a statistically meaningful improvement in explaining the probability of room occupancy when considered together.
+- **Alternative hypothesis (H1):** At least one of the two predictors provides a statistically meaningful contribution to the logistic regression model.
+
+The hypothesis test will be interpreted together with model diagnostics and predictive performance. A small p-value alone will not be treated as proof that the model is accurate or suitable for real-world deployment.
+
+## Why the topic matters
+
+A reliable occupancy signal may help building operators make better decisions about when lighting or ventilation should be active. In addition, a system that does not depend on cameras may reduce the need to collect identifiable visual information. The practical value of this study is therefore not limited to prediction accuracy. It also considers whether a simpler sensor arrangement can provide useful information with fewer sensing requirements.
+
+However, this dataset does not contain direct electricity-consumption measurements. Therefore, the study can discuss the possible application of occupancy detection to energy management, but it cannot calculate or claim actual energy savings.
+
+## Scope of the investigation
+
+The study focuses on:
+
+- Binary room occupancy: unoccupied or occupied.
+- Environmental measurements from temperature, light, sound, carbon dioxide, and passive infrared (PIR) motion sensors.
+- Logistic regression models with progressively larger sensor combinations.
+- A chronological training and testing procedure.
+- Model comparison, classification performance, probability quality, and model limitations.
+
+The study does not develop a complete smart-building control system, estimate the exact number of occupants, measure electricity savings, or establish performance across different buildings.
+
+# II. Preparing the Data
+
+## Data source and authenticity
+
+The dataset used in this investigation is the **Room Occupancy Estimation** dataset from the UCI Machine Learning Repository. It was prepared by Singh and Chaudhari and is available under a Creative Commons Attribution 4.0 International license [1].
+
+The dataset contains 10,129 observations collected from an experimental room measuring approximately 6 meters by 4.6 meters. Seven sensor nodes were used: four nodes measured temperature, light, and sound; one node measured carbon dioxide; and two nodes measured passive infrared motion. The sensor nodes transmitted measurements to an edge node at approximately 30-second intervals. The room did not use an HVAC system during data collection, and the occupancy count was manually recorded as the ground truth [1, 2].
+
+The supplied CSV file contains 19 columns: the date and time, 16 sensor-related variables, and the recorded room occupancy count. The sensor measurements are authentic experimental observations from the published dataset. They are not simulated values or measurements collected by the researcher.
+
+```{r data-import, include=FALSE}
+data_path <- "Occupancy_Estimation.csv"
+
+if (!file.exists(data_path)) {
+  stop("Please place 'Occupancy_Estimation.csv' in the same folder as this R Markdown file po.")
+}
+
+raw <- read.csv(data_path, stringsAsFactors = FALSE)
+
+required_columns <- c(
+  "Date", "Time",
+  paste0("S", 1:4, "_Temp"),
+  paste0("S", 1:4, "_Light"),
+  paste0("S", 1:4, "_Sound"),
+  "S5_CO2", "S5_CO2_Slope", "S6_PIR", "S7_PIR",
+  "Room_Occupancy_Count"
+)
+
+missing_columns <- setdiff(required_columns, names(raw))
+if (length(missing_columns) > 0) {
+  stop(paste("The dataset is missing these required columns:",
+             paste(missing_columns, collapse = ", ")))
+}
+
+analysis_data <- raw
+analysis_data$timestamp <- as.POSIXct(
+  paste(analysis_data$Date, analysis_data$Time),
+  format = "%Y/%m/%d %H:%M:%S",
+  tz = "UTC"
+)
+
+analysis_data <- analysis_data[order(analysis_data$timestamp), ]
+analysis_data$Date <- as.character(analysis_data$Date)
+
+analysis_data$temp_mean <- rowMeans(
+  analysis_data[, paste0("S", 1:4, "_Temp")],
+  na.rm = FALSE
+)
+analysis_data$light_mean <- rowMeans(
+  analysis_data[, paste0("S", 1:4, "_Light")],
+  na.rm = FALSE
+)
+analysis_data$sound_mean <- rowMeans(
+  analysis_data[, paste0("S", 1:4, "_Sound")],
+  na.rm = FALSE
+)
+analysis_data$co2_ppm <- analysis_data$S5_CO2
+analysis_data$pir_any <- as.integer(
+  analysis_data$S6_PIR == 1 | analysis_data$S7_PIR == 1
+)
+analysis_data$occupied <- as.integer(
+  analysis_data$Room_Occupancy_Count > 0
+)
+
+recording_dates <- unique(analysis_data$Date)
+
+if (length(recording_dates) < 3) {
+  stop("At least three recording dates are required for the chronological split.")
+}
+
+test_dates <- tail(recording_dates, 2)
+train_dates <- head(recording_dates, -2)
+
+train_raw <- analysis_data[analysis_data$Date %in% train_dates, ]
+test_raw <- analysis_data[analysis_data$Date %in% test_dates, ]
+
+continuous_variables <- c(
+  "co2_ppm", "temp_mean", "light_mean", "sound_mean"
+)
+
+standardize_data <- function(reference_data, new_data, variables) {
+  reference_scaled <- reference_data
+  new_scaled <- new_data
+  scaling_rows <- list()
+
+  for (variable in variables) {
+    center_value <- mean(reference_data[[variable]], na.rm = TRUE)
+    scale_value <- sd(reference_data[[variable]], na.rm = TRUE)
+
+    if (is.na(scale_value) || scale_value == 0) {
+      stop(paste("The standard deviation for", variable, "is zero or unavailable."))
+    }
+
+    standardized_name <- paste0(variable, "_z")
+    reference_scaled[[standardized_name]] <-
+      (reference_data[[variable]] - center_value) / scale_value
+    new_scaled[[standardized_name]] <-
+      (new_data[[variable]] - center_value) / scale_value
+
+    scaling_rows[[variable]] <- data.frame(
+      Variable = variable,
+      Training_Mean = center_value,
+      Training_SD = scale_value
+    )
+  }
+
+  list(
+    train = reference_scaled,
+    test = new_scaled,
+    scaling_table = do.call(rbind, scaling_rows)
+  )
+}
+
+scaled_final <- standardize_data(
+  train_raw,
+  test_raw,
+  continuous_variables
+)
+
+train <- scaled_final$train
+test <- scaled_final$test
+scaling_table <- scaled_final$scaling_table
+
+rmse <- function(actual, predicted) {
+  sqrt(mean((actual - predicted)^2, na.rm = TRUE))
+}
+
+mae <- function(actual, predicted) {
+  mean(abs(actual - predicted), na.rm = TRUE)
+}
+
+classification_metrics <- function(actual, probability, threshold) {
+  actual <- as.integer(actual)
+  predicted <- as.integer(probability >= threshold)
+
+  tp <- sum(actual == 1 & predicted == 1)
+  tn <- sum(actual == 0 & predicted == 0)
+  fp <- sum(actual == 0 & predicted == 1)
+  fn <- sum(actual == 1 & predicted == 0)
+
+  sensitivity <- if ((tp + fn) == 0) 0 else tp / (tp + fn)
+  specificity <- if ((tn + fp) == 0) 0 else tn / (tn + fp)
+  precision <- if ((tp + fp) == 0) 0 else tp / (tp + fp)
+  f1 <- if ((precision + sensitivity) == 0) {
+    0
+  } else {
+    2 * precision * sensitivity / (precision + sensitivity)
+  }
+
+  data.frame(
+    Threshold = threshold,
+    Accuracy = (tp + tn) / length(actual),
+    Sensitivity = sensitivity,
+    Specificity = specificity,
+    Precision = precision,
+    F1 = f1,
+    Balanced_Accuracy = (sensitivity + specificity) / 2,
+    TP = tp,
+    FP = fp,
+    TN = tn,
+    FN = fn
+  )
+}
+
+choose_youden_threshold <- function(actual, probability) {
+  valid <- is.finite(probability) & !is.na(actual)
+  actual <- as.integer(actual[valid])
+  probability <- probability[valid]
+
+  threshold_grid <- sort(unique(c(0, probability, 1)))
+
+  youden_values <- vapply(threshold_grid, function(threshold) {
+    predicted <- as.integer(probability >= threshold)
+    tp <- sum(actual == 1 & predicted == 1)
+    tn <- sum(actual == 0 & predicted == 0)
+    fp <- sum(actual == 0 & predicted == 1)
+    fn <- sum(actual == 1 & predicted == 0)
+
+    sensitivity <- if ((tp + fn) == 0) 0 else tp / (tp + fn)
+    specificity <- if ((tn + fp) == 0) 0 else tn / (tn + fp)
+
+    sensitivity + specificity - 1
+  }, numeric(1))
+
+  best_value <- max(youden_values, na.rm = TRUE)
+  best_indices <- which(youden_values == best_value)
+  best_index <- best_indices[
+    which.min(abs(threshold_grid[best_indices] - 0.5))
+  ]
+
+  threshold_grid[best_index]
+}
+
+roc_auc_rank <- function(actual, probability) {
+  actual <- as.integer(actual)
+  valid <- is.finite(probability) & !is.na(actual)
+  actual <- actual[valid]
+  probability <- probability[valid]
+
+  positive_count <- sum(actual == 1)
+  negative_count <- sum(actual == 0)
+
+  if (positive_count == 0 || negative_count == 0) {
+    return(NA_real_)
+  }
+
+  probability_ranks <- rank(probability, ties.method = "average")
+
+  (
+    sum(probability_ranks[actual == 1]) -
+      positive_count * (positive_count + 1) / 2
+  ) / (positive_count * negative_count)
+}
+
+average_precision <- function(actual, probability) {
+  actual <- as.integer(actual)
+  valid <- is.finite(probability) & !is.na(actual)
+  actual <- actual[valid]
+  probability <- probability[valid]
+
+  positive_count <- sum(actual == 1)
+  if (positive_count == 0) {
+    return(NA_real_)
+  }
+
+  ordering <- order(probability, decreasing = TRUE)
+  ordered_actual <- actual[ordering]
+  cumulative_true_positive <- cumsum(ordered_actual == 1)
+  precision_at_rank <- cumulative_true_positive / seq_along(ordered_actual)
+
+  mean(precision_at_rank[ordered_actual == 1])
+}
+
+brier_score <- function(actual, probability) {
+  mean((as.integer(actual) - probability)^2, na.rm = TRUE)
+}
+
+log_loss <- function(actual, probability) {
+  epsilon <- 1e-15
+  probability <- pmin(pmax(probability, epsilon), 1 - epsilon)
+  actual <- as.integer(actual)
+
+  -mean(
+    actual * log(probability) +
+      (1 - actual) * log(1 - probability),
+    na.rm = TRUE
+  )
+}
+
+fit_glm_safely <- function(formula, data) {
+  captured_warnings <- character()
+
+  fitted_model <- withCallingHandlers(
+    glm(
+      formula,
+      data = data,
+      family = binomial(link = "logit"),
+      control = glm.control(maxit = 100, epsilon = 1e-8)
+    ),
+    warning = function(w) {
+      captured_warnings <<- c(
+        captured_warnings,
+        conditionMessage(w)
+      )
+      invokeRestart("muffleWarning")
+    }
+  )
+
+  attr(fitted_model, "warning_messages") <- unique(captured_warnings)
+  fitted_model
+}
+```
+
+The data cover the dates from **`r min(as.Date(analysis_data$Date, format = "%Y/%m/%d"))`** to **`r max(as.Date(analysis_data$Date, format = "%Y/%m/%d"))`**. The file contains **`r length(unique(analysis_data$Date))` distinct recording dates**. Although most consecutive readings are approximately 30 seconds apart, the dataset also contains gaps between recording dates. This time structure is considered when preparing the training and testing sets.
+
+## Importing the dataset and constructing the analysis variables
+
+The original dataset contains four temperature readings, four light readings, and four sound readings. To compare sensor types instead of treating every sensor node as a separate model input, the four readings for each type are summarized using their row mean.
+
+The following variables are constructed:
+
+- **Average temperature:** the mean of S1_Temp to S4_Temp, measured in degrees Celsius.
+- **Average light intensity:** the mean of S1_Light to S4_Light, measured in lux.
+- **Average sound level:** the mean of S1_Sound to S4_Sound, measured in volts.
+- **Carbon dioxide:** the S5_CO2 reading, measured in parts per million (ppm).
+- **PIR motion indicator:** coded as 1 if either S6_PIR or S7_PIR detects motion, and 0 otherwise.
+- **Binary occupancy:** coded as 1 if the recorded occupancy count is greater than zero, and 0 if the room is empty.
+
+The CO2 slope variable is retained in the original file but is not included in the primary model comparison. It is a derived feature calculated from CO2 measurements rather than a separate sensor type. Excluding it keeps the main comparison focused on the five sensor types.
+
+The sound sensor in the original experiment is a microphone-based sensor that produces an analog voltage measurement. The dataset does not contain recorded speech or audio files. Nevertheless, sound is treated as an acoustic sensor type, and the selected model will be checked to determine whether it can work without this input.
+
+## Data structure and first observations
+
+```{r table-formatting, include=FALSE}
+# PDF table formatting only: calculations and source data remain unchanged.
+# Use short display labels, remove automatic row names, and wrap text columns.
+report_table <- function(x, digits = 4, caption = NULL) {
+  x <- as.data.frame(x, stringsAsFactors = FALSE)
+  labels <- c(
+    co2_ppm = "CO2 (ppm)", temp_mean = "Temp. (C)",
+    light_mean = "Light (lux)", sound_mean = "Sound (V)",
+    pir_any = "PIR", Room_Occupancy_Count = "Count", occupied = "Occupied (0/1)",
+    Data_Type = "Data type", Occupancy_Count = "Occupants",
+    Occupancy_Status = "Status", Sensor_Variable = "Sensor variable",
+    Unoccupied_Mean = "Empty mean", Occupied_Mean = "Occupied mean",
+    Occupied_Records = "Occupied", Occupancy_Percent = "Occupied (%)",
+    First_Date = "First date", Last_Date = "Last date", Distinct_Dates = "Dates",
+    Occupied_Observations = "Occupied", Unoccupied_Observations = "Empty",
+    Maximum_Absolute_Coefficient = "Max. abs. coef.",
+    Max_Abs_Coefficient = "Max. abs. coef.",
+    Extreme_Training_Probabilities_Percent = "Extreme prob. (%)",
+    Extreme_Probability_Pct = "Extreme prob. (%)", Stability_Check = "Stability",
+    McFadden_R2 = "McFadden R2", Deviance_Reduction = "Deviance reduction",
+    Degrees_of_Freedom = "df", Standard_Error = "Std. error", Z_Value = "z",
+    P_Value = "p-value", Odds_Ratio = "Odds ratio", OR_Lower_95 = "95% lower",
+    OR_Upper_95 = "95% upper", OOF_Threshold = "Threshold", OOF_Youden = "Youden J",
+    OOF_Accuracy = "Accuracy", OOF_Sensitivity = "Sens.", OOF_Specificity = "Spec.",
+    OOF_F1 = "F1", Test_ROC_AUC = "ROC-AUC", Test_PR_AUC = "Avg. prec.",
+    Test_Brier = "Brier", Test_LogLoss = "Log loss", Test_Accuracy = "Accuracy",
+    Test_Sensitivity = "Sens.", Test_Specificity = "Spec.", Test_Precision = "Precision",
+    Test_F1 = "F1", Test_Balanced_Accuracy = "Bal. acc.",
+    Default_Accuracy = "Accuracy", Default_Sensitivity = "Sens.", Default_Specificity = "Spec.",
+    Actual_Status = "Actual status", Predicted_Probability = "Pred. probability",
+    Predicted_Status = "Predicted status", Balanced_Accuracy = "Bal. acc.",
+    Threshold_Type = "Threshold type", Sensitivity = "Sensitivity", Specificity = "Specificity",
+    ROC_AUC = "ROC-AUC", PR_AUC = "Avg. prec.", LogLoss = "Log loss"
+  )
+  # Format very small p-values in scientific notation rather than rounding to zero.
+  if ("P_Value" %in% names(x)) {
+    x$P_Value <- ifelse(is.na(x$P_Value), NA_character_,
+      formatC(x$P_Value, format = "e", digits = 3))
+  }
+  # Keep a meaningful identifier on each part of a wide table.
+  keys <- if (all(c("Date", "Time") %in% names(x))) c("Date", "Time") else names(x)[1]
+  other <- setdiff(names(x), keys)
+  # At most six columns (including repeated identifiers) per wide-table part.
+  groups <- if (ncol(x) <= 7L) list(names(x)) else {
+    split_other <- split(other, ceiling(seq_along(other) / (6L - length(keys))))
+    lapply(split_other, function(cols) c(keys, cols))
+  }
+  # A one-row metrics table is easier to read vertically than across the page.
+  if (nrow(x) == 1L && ncol(x) > 7L) {
+    metric_labels <- names(x)
+    known <- metric_labels %in% names(labels)
+    metric_labels[known] <- unname(labels[metric_labels[known]])
+    metric_labels <- gsub("_", " ", metric_labels, fixed = TRUE)
+    values <- vapply(x, function(v) {
+      if (is.na(v[1])) return("NA")
+      if (is.numeric(v)) return(format(round(v[1], digits), trim = TRUE, scientific = FALSE))
+      as.character(v[1])
+    }, character(1))
+    x <- data.frame(Metric = metric_labels, Value = unname(values), stringsAsFactors = FALSE)
+    groups <- list(names(x))
+  }
+  rendered <- lapply(seq_along(groups), function(i) {
+    part <- x[, groups[[i]], drop = FALSE]
+    headers <- names(part)
+    known <- headers %in% names(labels)
+    headers[known] <- unname(labels[headers[known]])
+    headers <- gsub("_", " ", headers, fixed = TRUE)
+    # Shorten model identifiers only when a table has multiple parts; full names
+    # are already defined in the candidate-model section and other tables.
+    if (length(groups) > 1L && "Model" %in% names(part)) {
+      part$Model <- sub(":.*$", "", as.character(part$Model))
+    }
+    if ("Term" %in% names(part)) {
+      part$Term <- as.character(part$Term)
+      part$Term[part$Term == "co2_ppm_z"] <- "CO2 (z)"
+      part$Term[part$Term == "temp_mean_z"] <- "Temperature (z)"
+    }
+    # The first text column (and any other long-text columns) can wrap.
+    # Use tabularx X columns for all fields so the total width is exactly linewidth.
+    # Give longer text columns extra space without expanding the total table width.
+    weights <- vapply(seq_along(part), function(j) {
+      vals <- as.character(part[[j]])
+      longest <- max(nchar(c(headers[j], vals)), na.rm = TRUE)
+      if (is.numeric(part[[j]])) {
+        if (ncol(part) >= 5L) 1 else max(0.8, min(1.3, longest / 9))
+      } else max(0.9, min(3.4, longest / 12))
+    }, numeric(1))
+    weights <- weights / mean(weights)
+    specs <- vapply(seq_along(part), function(j) {
+      paste0(">{\\hsize=", sprintf("%.6f", weights[j]), "\\hsize\\linewidth=\\hsize",
+             if (is.numeric(part[[j]])) "\\raggedleft" else "\\raggedright",
+             "\\arraybackslash}X")
+    }, character(1))
+    part_caption <- if (length(groups) > 1L) {
+      paste0(caption, " (part ", i, " of ", length(groups), ")")
+    } else caption
+    out <- as.character(knitr::kable(
+      part, format = "latex", booktabs = TRUE, row.names = FALSE,
+      col.names = headers, digits = digits, caption = part_caption,
+      align = rep("l", ncol(part)), escape = TRUE, linesep = "", label = NA
+    ))
+    # Replace only the tabular environment; retain kable's captions and rules.
+    lines <- strsplit(paste(out, collapse = "\n"), "\n", fixed = TRUE)[[1]]
+    begin <- which(grepl("\\begin{tabular}", lines, fixed = TRUE))
+    end <- which(grepl("\\end{tabular}", lines, fixed = TRUE))
+    stopifnot(length(begin) == 1L, length(end) == 1L)
+    lines[begin] <- paste0("\\begingroup\n\\small\n\\setlength{\\tabcolsep}{3pt}\n",
+      "\\renewcommand{\\arraystretch}{1.18}\n",
+      "\\begin{tabularx}{\\linewidth}{@{}", paste(specs, collapse = ""), "@{}}")
+    lines[end] <- "\\end{tabularx}\n\\endgroup"
+    paste(lines, collapse = "\n")
+  })
+  knitr::asis_output(paste0("\n\n", paste(rendered, collapse = "\n\n"), "\n\n"))
+}
+
+```
+
+The first rows are displayed to confirm that the dataset was imported correctly and that the constructed variables match the original sensor readings.
+
+```{r}
+report_table(
+  head(
+    analysis_data[, c(
+      "Date", "Time", "co2_ppm", "temp_mean",
+      "light_mean", "sound_mean", "pir_any",
+      "Room_Occupancy_Count", "occupied"
+    )],
+    8
+  ),
+  digits = 3,
+  caption = "First eight observations after feature construction"
+)
+```
+
+```{r}
+variable_types <- data.frame(
+  Variable = names(raw),
+  Data_Type = vapply(raw, function(x) class(x)[1], character(1))
+)
+
+report_table(
+  variable_types,
+  caption = "Original dataset variables and data types"
+)
+```
+
+## Data quality checks
+
+The following checks examine missing values, duplicate records, duplicate timestamps, and the number of available observations.
+
+```{r}
+data_quality <- data.frame(
+  Check = c(
+    "Number of observations",
+    "Number of original columns",
+    "Total missing values",
+    "Duplicate complete rows",
+    "Duplicate date-time records",
+    "Distinct recording dates",
+    "Missing occupancy labels"
+  ),
+  Result = c(
+    nrow(raw),
+    ncol(raw),
+    sum(is.na(raw)),
+    sum(duplicated(raw)),
+    sum(duplicated(paste(raw$Date, raw$Time))),
+    length(unique(analysis_data$Date)),
+    sum(is.na(analysis_data$Room_Occupancy_Count))
+  )
+)
+
+report_table(
+  data_quality,
+  caption = "Data quality and completeness checks"
+)
+```
+
+The supplied CSV contains **`r nrow(raw)` observations and `r ncol(raw)` columns**. The data quality checks show **`r sum(is.na(raw))` missing values**, **`r sum(duplicated(raw))` duplicate complete rows**, and **`r sum(duplicated(paste(raw$Date, raw$Time)))` duplicate date-time records**. Therefore, no observations need to be removed because of missing values or duplicate records in the supplied file.
+
+The median interval between consecutive recorded timestamps is approximately **`r round(median(diff(as.numeric(analysis_data$timestamp))), 1)` seconds**. However, the largest gap is approximately **`r round(max(diff(as.numeric(analysis_data$timestamp))) / 86400, 2)` days**. This confirms that the data are time-ordered but are not one uninterrupted recording period. This point is important when interpreting the chronological testing results.
+
+## Occupancy distribution
+
+The original target variable records the number of people in the room, from zero to three. For this investigation, all observations with one or more occupants are grouped into the occupied category.
+
+```{r}
+occupancy_counts <- as.data.frame(
+  table(
+    factor(
+      analysis_data$Room_Occupancy_Count,
+      levels = 0:3
+    )
+  )
+)
+names(occupancy_counts) <- c("Occupancy_Count", "Observations")
+occupancy_counts$Percentage <- 100 *
+  occupancy_counts$Observations / sum(occupancy_counts$Observations)
+
+report_table(
+  occupancy_counts,
+  digits = 2,
+  caption = "Distribution of the original occupancy count"
+)
+```
+
+```{r}
+binary_counts <- data.frame(
+  Occupancy_Status = c("Unoccupied", "Occupied"),
+  Observations = c(
+    sum(analysis_data$occupied == 0),
+    sum(analysis_data$occupied == 1)
+  )
+)
+binary_counts$Percentage <- 100 *
+  binary_counts$Observations / sum(binary_counts$Observations)
+
+report_table(
+  binary_counts,
+  digits = 2,
+  caption = "Binary occupancy distribution used in the logistic regression"
+)
+```
+
+```{r}
+barplot(
+  table(factor(analysis_data$Room_Occupancy_Count, levels = 0:3)),
+  names.arg = c("0", "1", "2", "3"),
+  col = "steelblue",
+  xlab = "Recorded number of occupants",
+  ylab = "Number of observations",
+  main = "Distribution of Room Occupancy Counts"
+)
+```
+
+The original occupancy count shows that the room was empty in **`r round(100 * mean(analysis_data$occupied == 0), 2)`%** of the observations. Only **`r round(100 * mean(analysis_data$occupied == 1), 2)`%** of the observations show at least one occupant. This means the dataset is imbalanced, with unoccupied observations appearing much more often than occupied observations.
+
+This imbalance matters because a model that always predicts an empty room could still obtain an accuracy of approximately **`r round(100 * mean(analysis_data$occupied == 0), 2)`%**. Therefore, accuracy alone is not enough to judge the model. Sensitivity, specificity, precision, F1-score, balanced accuracy, and probability-based measures are also needed.
+
+## Descriptive statistics of the sensor variables
+
+```{r}
+descriptive_statistics <- data.frame(
+  Variable = c(
+    "CO2 concentration (ppm)",
+    "Average temperature (C)",
+    "Average light intensity (lux)",
+    "Average sound sensor output (V)",
+    "PIR motion indicator"
+  ),
+  Mean = c(
+    mean(analysis_data$co2_ppm),
+    mean(analysis_data$temp_mean),
+    mean(analysis_data$light_mean),
+    mean(analysis_data$sound_mean),
+    mean(analysis_data$pir_any)
+  ),
+  SD = c(
+    sd(analysis_data$co2_ppm),
+    sd(analysis_data$temp_mean),
+    sd(analysis_data$light_mean),
+    sd(analysis_data$sound_mean),
+    sd(analysis_data$pir_any)
+  ),
+  Minimum = c(
+    min(analysis_data$co2_ppm),
+    min(analysis_data$temp_mean),
+    min(analysis_data$light_mean),
+    min(analysis_data$sound_mean),
+    min(analysis_data$pir_any)
+  ),
+  Median = c(
+    median(analysis_data$co2_ppm),
+    median(analysis_data$temp_mean),
+    median(analysis_data$light_mean),
+    median(analysis_data$sound_mean),
+    median(analysis_data$pir_any)
+  ),
+  Maximum = c(
+    max(analysis_data$co2_ppm),
+    max(analysis_data$temp_mean),
+    max(analysis_data$light_mean),
+    max(analysis_data$sound_mean),
+    max(analysis_data$pir_any)
+  )
+)
+
+report_table(
+  descriptive_statistics,
+  digits = 3,
+  caption = "Descriptive statistics of the constructed sensor variables"
+)
+```
+
+The overall descriptive statistics show the range of environmental conditions recorded in the room. Carbon dioxide concentration, temperature, light intensity, and sound output are measured on different scales. For this reason, the continuous predictors are standardized using the training-set mean and standard deviation before fitting the logistic regression models. Standardization makes the model coefficients easier to compare and helps avoid numerical problems caused by different measurement scales.
+
+## Sensor measurements by occupancy status
+
+```{r}
+sensor_by_occupancy <- data.frame(
+  Sensor_Variable = c(
+    "CO2 concentration (ppm)",
+    "Average temperature (C)",
+    "Average light intensity (lux)",
+    "Average sound sensor output (V)",
+    "PIR motion detected (%)"
+  ),
+  Unoccupied_Mean = c(
+    mean(analysis_data$co2_ppm[analysis_data$occupied == 0]),
+    mean(analysis_data$temp_mean[analysis_data$occupied == 0]),
+    mean(analysis_data$light_mean[analysis_data$occupied == 0]),
+    mean(analysis_data$sound_mean[analysis_data$occupied == 0]),
+    100 * mean(analysis_data$pir_any[analysis_data$occupied == 0])
+  ),
+  Occupied_Mean = c(
+    mean(analysis_data$co2_ppm[analysis_data$occupied == 1]),
+    mean(analysis_data$temp_mean[analysis_data$occupied == 1]),
+    mean(analysis_data$light_mean[analysis_data$occupied == 1]),
+    mean(analysis_data$sound_mean[analysis_data$occupied == 1]),
+    100 * mean(analysis_data$pir_any[analysis_data$occupied == 1])
+  )
+)
+
+report_table(
+  sensor_by_occupancy,
+  digits = 3,
+  caption = "Mean sensor measurements by occupancy status"
+)
+```
+
+The group summaries show clear differences between occupied and unoccupied observations. On average, occupied observations have higher CO2 readings, higher temperatures, higher light readings, and higher sound sensor outputs. Motion detection is also more common when the room is occupied.
+
+For example, the average CO2 reading is approximately **`r round(mean(analysis_data$co2_ppm[analysis_data$occupied == 0]), 1)` ppm** when the room is unoccupied and **`r round(mean(analysis_data$co2_ppm[analysis_data$occupied == 1]), 1)` ppm** when it is occupied. Similarly, the average temperature changes from approximately **`r round(mean(analysis_data$temp_mean[analysis_data$occupied == 0]), 2)` C** to **`r round(mean(analysis_data$temp_mean[analysis_data$occupied == 1]), 2)` C**.
+
+Moreover, the mean light intensity is substantially higher in occupied observations. The PIR indicator is also active in a much larger share of occupied observations. These differences suggest that the sensor variables contain information that may help distinguish the two occupancy conditions. However, these descriptive differences do not establish that any sensor causes occupancy or that every variable will remain useful in a predictive model.
+
+```{r}
+old_par <- par(no.readonly = TRUE)
+par(mfrow = c(1, 3), mar = c(4.5, 4.2, 2.5, 0.8) + 0.1, cex.main = 0.85)
+boxplot(
+  co2_ppm ~ factor(occupied, levels = c(0, 1),
+                   labels = c("Unoccupied", "Occupied")),
+  data = analysis_data,
+  col = c("gray80", "steelblue"),
+  xlab = "Occupancy status",
+  ylab = "CO2 (ppm)",
+  main = "CO2 Concentration"
+)
+boxplot(
+  temp_mean ~ factor(occupied, levels = c(0, 1),
+                     labels = c("Unoccupied", "Occupied")),
+  data = analysis_data,
+  col = c("gray80", "darkgreen"),
+  xlab = "Occupancy status",
+  ylab = "Temperature (C)",
+  main = "Average Temperature"
+)
+boxplot(
+  light_mean ~ factor(occupied, levels = c(0, 1),
+                      labels = c("Unoccupied", "Occupied")),
+  data = analysis_data,
+  col = c("gray80", "darkorange"),
+  xlab = "Occupancy status",
+  ylab = "Light (lux)",
+  main = "Average Light Intensity"
+)
+par(old_par)
+```
+
+The boxplots provide a visual comparison of the sensor readings for the two occupancy groups. The separation between the groups is especially visible for light intensity. Nevertheless, a strong difference in the full dataset does not automatically mean that a model will maintain the same performance on later dates. The chronological testing procedure will help check whether the observed patterns transfer to observations that were not used during fitting.
+
+## Occupancy pattern across recording dates
+
+```{r}
+daily_summary <- do.call(
+  rbind,
+  lapply(split(analysis_data, analysis_data$Date), function(day_data) {
+    data.frame(
+      Date = day_data$Date[1],
+      Records = nrow(day_data),
+      Occupied_Records = sum(day_data$occupied),
+      Occupancy_Rate = mean(day_data$occupied)
+    )
+  })
+)
+rownames(daily_summary) <- NULL
+daily_summary$Occupancy_Percent <- 100 * daily_summary$Occupancy_Rate
+
+report_table(
+  daily_summary[, c("Date", "Records", "Occupied_Records", "Occupancy_Percent")],
+  digits = 2,
+  caption = "Number of observations and occupancy rate by recording date"
+)
+```
+
+```{r}
+barplot(
+  daily_summary$Occupancy_Percent,
+  names.arg = daily_summary$Date,
+  las = 2,
+  cex.names = 0.7,
+  col = "steelblue",
+  ylim = c(0, max(daily_summary$Occupancy_Percent) * 1.15),
+  xlab = "Recording date",
+  ylab = "Occupied observations (%)",
+  main = "Occupancy Rate Across Recording Dates"
+)
+```
+
+The daily summary shows that occupancy was not evenly distributed across the recording dates. Some dates contain both occupied and unoccupied observations, while other dates contain only unoccupied observations. This variation is important because sensor patterns and occupancy conditions may change from one recording day to another. Therefore, a random split could place very similar readings from the same time period in both the training and testing sets. A chronological split is used instead to provide a more realistic check on later observations.
+
+# III. Model Proposal and Evaluation
+
+## Modeling pathway: Generalized Linear Models
+
+The study follows **Pathway A: Generalized Linear Models**, specifically binary logistic regression. Logistic regression is appropriate because the dependent variable has two possible outcomes:
+
+- 0 = Unoccupied
+- 1 = Occupied
+
+Let $p_i$ represent the probability that observation $i$ belongs to the occupied category. Logistic regression models the log-odds of occupancy as a linear combination of the selected sensor predictors:
+
+$$\log\left(\frac{p_i}{1-p_i}\right)
+=
+\beta_0+\beta_1X_{1i}+\beta_2X_{2i}+\cdots+\beta_kX_{ki}$$
+
+The predicted probability is obtained through the logistic function:
+
+$$p_i=\frac{1}{1+\exp(-\eta_i)}$$
+
+where $\eta_i$ is the linear predictor. The probability ranges from 0 to 1, making it suitable for estimating the likelihood that a room is occupied.
+
+## Candidate models
+
+Five models are compared. Each model adds another sensor type to the previous combination.
+
+| Model | Included sensor types | Main purpose |
+|------------------------|------------------------|------------------------|
+| M1 | CO2 | Establish a single-sensor baseline |
+| M2 | CO2 + Temperature | Determine whether temperature adds useful information |
+| M3 | CO2 + Temperature + Light | Test the additional contribution of light |
+| M4 | CO2 + Temperature + Light + PIR | Test the additional contribution of motion detection |
+| M5 | CO2 + Temperature + Light + PIR + Sound | Compare the complete set of five sensor types |
+
+The models use the average readings from the four temperature, light, and sound sensor nodes. The two PIR readings are combined into one indicator that records whether either PIR sensor detected motion. The CO2 slope is excluded from the main comparison because the purpose is to compare sensor types rather than add a derived CO2 feature.
+
+## Why logistic regression is appropriate
+
+Logistic regression is selected because the outcome is binary and the model estimates the probability of occupancy. It is also a suitable method for comparing the contribution of different sensor combinations. Unlike a method that only returns a class label, logistic regression provides predicted probabilities that can be examined using different classification thresholds.
+
+The model is also relatively straightforward to interpret. Its coefficients can be converted into odds ratios, which describe how the odds of occupancy change when a predictor increases while the other included predictors are held constant.
+
+## Standardization of continuous predictors
+
+The continuous predictors are standardized using the mean and standard deviation of the training data:
+
+$$Z=\frac{X-\bar{X}_{train}}{SD_{train}}$$
+
+The same training-set values are applied to the testing data. This prevents the testing set from influencing the scaling values used during model fitting.
+
+The odds ratio for a standardized continuous predictor represents the change in the odds of occupancy associated with a one-standard-deviation increase in that predictor, while the other model predictors are held constant. The PIR variable remains binary and is not standardized.
+
+## Training and testing split
+
+The dataset is ordered by timestamp. The first five distinct recording dates are assigned to the training set, while the final two distinct recording dates are reserved for testing. This creates a chronological split rather than randomly distributing individual 30-second observations.
+
+```{r}
+split_summary <- data.frame(
+  Set = c("Training", "Testing"),
+  First_Date = c(min(train_raw$Date), min(test_raw$Date)),
+  Last_Date = c(max(train_raw$Date), max(test_raw$Date)),
+  Distinct_Dates = c(length(unique(train_raw$Date)), length(unique(test_raw$Date))),
+  Observations = c(nrow(train_raw), nrow(test_raw)),
+  Occupied_Observations = c(sum(train_raw$occupied), sum(test_raw$occupied)),
+  Unoccupied_Observations = c(sum(train_raw$occupied == 0), sum(test_raw$occupied == 0))
+)
+
+report_table(
+  split_summary,
+  caption = "Chronological training and testing split"
+)
+```
+
+The training set contains **`r nrow(train_raw)` observations**, while the testing set contains **`r nrow(test_raw)` observations**. This is approximately a **`r round(100 * nrow(train_raw) / nrow(analysis_data), 1)`% training and `r round(100 * nrow(test_raw) / nrow(analysis_data), 1)`% testing split**.
+
+The testing observations come from the final two recording dates, **`r paste(test_dates, collapse = " and ")`**. The split keeps later dates separate from earlier dates, reducing the risk that neighboring sensor readings appear in both sets. However, the dataset contains only a small number of distinct recording dates, so the test results should not be treated as proof that the model will perform equally well in other rooms or buildings.
+
+## Model evaluation plan
+
+The models are evaluated using several measures because no single statistic can describe every aspect of classification performance.
+
+| Measure | Purpose |
+|------------------------------------|------------------------------------|
+| AIC | Compare model fit while accounting for the number of parameters |
+| BIC | Compare model fit with a stronger penalty for additional parameters |
+| McFadden pseudo-R2 | Summarize improvement over the intercept-only model |
+| ROC-AUC | Measure how well the model ranks occupied observations above unoccupied observations |
+| Average Precision (PR-AUC) | Evaluate positive-class detection while considering class imbalance |
+| Accuracy | Measure the proportion of all observations classified correctly |
+| Sensitivity | Measure the proportion of occupied observations correctly detected |
+| Specificity | Measure the proportion of unoccupied observations correctly identified |
+| Precision | Measure how many predicted occupied observations are actually occupied |
+| F1-score | Balance precision and sensitivity |
+| Balanced accuracy | Give equal weight to sensitivity and specificity |
+| Brier score | Measure the average squared error of predicted probabilities |
+| Log loss | Penalize incorrect and overconfident probability predictions |
+
+The default classification threshold is 0.50. However, because occupied observations are less common, the study also selects a model-specific operating threshold using the training data only. Leave-one-recording-date-out predictions are generated within the training set. The threshold that maximizes Youden's J statistic is then selected:
+
+$$J=Sensitivity+Specificity-1$$
+
+The selected threshold is fixed before the final testing evaluation. This allows the testing observations to remain separate from the threshold-selection process.
+
+# IV. Fitting, Comparing, and Interpreting the Models
+
+## Fit the five logistic regression models
+
+```{r model-fitting, include=FALSE}
+model_formulas <- list(
+  "M1: CO2 only" = occupied ~ co2_ppm_z,
+  "M2: CO2 + Temperature" = occupied ~ co2_ppm_z + temp_mean_z,
+  "M3: CO2 + Temperature + Light" =
+    occupied ~ co2_ppm_z + temp_mean_z + light_mean_z,
+  "M4: CO2 + Temperature + Light + PIR" =
+    occupied ~ co2_ppm_z + temp_mean_z + light_mean_z + pir_any,
+  "M5: All five sensor types" =
+    occupied ~ co2_ppm_z + temp_mean_z + light_mean_z +
+      pir_any + sound_mean_z
+)
+
+models <- lapply(
+  model_formulas,
+  function(formula) fit_glm_safely(formula, train)
+)
+
+test_probabilities <- lapply(
+  models,
+  function(model) predict(model, newdata = test, type = "response")
+)
+
+oof_predictions <- setNames(
+  lapply(names(model_formulas), function(x) rep(NA_real_, nrow(train_raw))),
+  names(model_formulas)
+)
+
+for (held_date in unique(train_raw$Date)) {
+  validation_rows <- which(train_raw$Date == held_date)
+
+  fold_train_raw <- train_raw[-validation_rows, ]
+  fold_validation_raw <- train_raw[validation_rows, ]
+
+  fold_scaled <- standardize_data(
+    fold_train_raw,
+    fold_validation_raw,
+    continuous_variables
+  )
+
+  fold_train <- fold_scaled$train
+  fold_validation <- fold_scaled$test
+
+  for (model_name in names(model_formulas)) {
+    fold_model <- fit_glm_safely(
+      model_formulas[[model_name]],
+      fold_train
+    )
+
+    oof_predictions[[model_name]][validation_rows] <- predict(
+      fold_model,
+      newdata = fold_validation,
+      type = "response"
+    )
+  }
+}
+
+oof_thresholds <- lapply(
+  names(model_formulas),
+  function(model_name) {
+    choose_youden_threshold(
+      train_raw$occupied,
+      oof_predictions[[model_name]]
+    )
+  }
+)
+names(oof_thresholds) <- names(model_formulas)
+
+null_model <- glm(
+  occupied ~ 1,
+  data = train,
+  family = binomial(link = "logit")
+)
+
+model_rows <- lapply(names(models), function(model_name) {
+  model <- models[[model_name]]
+  test_probability <- test_probabilities[[model_name]]
+  oof_probability <- oof_predictions[[model_name]]
+  threshold <- oof_thresholds[[model_name]]
+
+  oof_metrics <- classification_metrics(
+    train_raw$occupied,
+    oof_probability,
+    threshold
+  )
+  test_metrics <- classification_metrics(
+    test$occupied,
+    test_probability,
+    threshold
+  )
+  default_metrics <- classification_metrics(
+    test$occupied,
+    test_probability,
+    0.50
+  )
+
+  training_probability <- predict(
+    model,
+    newdata = train,
+    type = "response"
+  )
+
+  coefficient_values <- coef(model)[-1]
+  max_abs_coefficient <- max(abs(coefficient_values), na.rm = TRUE)
+  extreme_probability_pct <- 100 * mean(
+    training_probability < 1e-6 |
+      training_probability > (1 - 1e-6)
+  )
+
+  warning_text <- paste(
+    attr(model, "warning_messages"),
+    collapse = "; "
+  )
+
+  stable_flag <- isTRUE(model$converged) &&
+    max_abs_coefficient < 10 &&
+    extreme_probability_pct < 5
+
+  data.frame(
+    Model = model_name,
+    AIC = AIC(model),
+    BIC = BIC(model),
+    McFadden_R2 = 1 -
+      as.numeric(logLik(model)) / as.numeric(logLik(null_model)),
+    OOF_Threshold = threshold,
+    OOF_Youden = oof_metrics$Sensitivity +
+      oof_metrics$Specificity - 1,
+    OOF_Accuracy = oof_metrics$Accuracy,
+    OOF_Sensitivity = oof_metrics$Sensitivity,
+    OOF_Specificity = oof_metrics$Specificity,
+    OOF_F1 = oof_metrics$F1,
+    Test_ROC_AUC = roc_auc_rank(test$occupied, test_probability),
+    Test_PR_AUC = average_precision(test$occupied, test_probability),
+    Test_Brier = brier_score(test$occupied, test_probability),
+    Test_LogLoss = log_loss(test$occupied, test_probability),
+    Test_Accuracy = test_metrics$Accuracy,
+    Test_Sensitivity = test_metrics$Sensitivity,
+    Test_Specificity = test_metrics$Specificity,
+    Test_Precision = test_metrics$Precision,
+    Test_F1 = test_metrics$F1,
+    Test_Balanced_Accuracy = test_metrics$Balanced_Accuracy,
+    Default_Accuracy = default_metrics$Accuracy,
+    Default_Sensitivity = default_metrics$Sensitivity,
+    Default_Specificity = default_metrics$Specificity,
+    Max_Abs_Coefficient = max_abs_coefficient,
+    Extreme_Probability_Pct = extreme_probability_pct,
+    Converged = isTRUE(model$converged),
+    Stable = stable_flag,
+    Warning = warning_text,
+    stringsAsFactors = FALSE
+  )
+})
+
+model_comparison <- do.call(rbind, model_rows)
+rownames(model_comparison) <- NULL
+
+stable_rows <- which(model_comparison$Stable)
+
+if (length(stable_rows) == 0) {
+  stop("No model passed the stated stability checks. Review the model diagnostics.")
+}
+
+selected_row <- stable_rows[
+  which.max(model_comparison$OOF_Youden[stable_rows])
+]
+selected_model_name <- model_comparison$Model[selected_row]
+selected_model <- models[[selected_model_name]]
+selected_model_lrt <- anova(null_model, selected_model, test = "Chisq")
+selected_model_lrt_result <- data.frame(
+  Deviance_Reduction = selected_model_lrt$Deviance[2],
+  Degrees_of_Freedom = selected_model_lrt$Df[2],
+  P_Value = selected_model_lrt[2, "Pr(>Chi)"]
+)
+selected_threshold <- model_comparison$OOF_Threshold[selected_row]
+selected_test_probability <- test_probabilities[[selected_model_name]]
+selected_test_metrics <- classification_metrics(
+  test$occupied,
+  selected_test_probability,
+  selected_threshold
+)
+selected_test_by_date <- do.call(
+  rbind,
+  lapply(split(seq_len(nrow(test)), test$Date), function(index) {
+    actual <- test$occupied[index]
+    probability <- selected_test_probability[index]
+    predicted <- as.integer(probability >= selected_threshold)
+
+    tp <- sum(actual == 1 & predicted == 1)
+    tn <- sum(actual == 0 & predicted == 0)
+    fp <- sum(actual == 0 & predicted == 1)
+
+    sensitivity <- if (sum(actual == 1) == 0) NA_real_ else tp / sum(actual == 1)
+    specificity <- if (sum(actual == 0) == 0) NA_real_ else tn / sum(actual == 0)
+    precision <- if (sum(predicted == 1) == 0) NA_real_ else tp / sum(predicted == 1)
+    f1 <- if (is.na(precision) || is.na(sensitivity) ||
+              (precision + sensitivity) == 0) {
+      NA_real_
+    } else {
+      2 * precision * sensitivity / (precision + sensitivity)
+    }
+
+    data.frame(
+      Date = test$Date[index[1]],
+      Observations = length(index),
+      Occupied = sum(actual == 1),
+      Unoccupied = sum(actual == 0),
+      Accuracy = mean(predicted == actual),
+      Sensitivity = sensitivity,
+      Specificity = specificity,
+      Precision = precision,
+      F1 = f1,
+      ROC_AUC = roc_auc_rank(actual, probability),
+      PR_AUC = average_precision(actual, probability),
+      Brier = brier_score(actual, probability),
+      LogLoss = log_loss(actual, probability)
+    )
+  })
+)
+rownames(selected_test_by_date) <- NULL
+mixed_test_dates <- selected_test_by_date$Date[
+  selected_test_by_date$Occupied > 0 & selected_test_by_date$Unoccupied > 0
+]
+if (length(mixed_test_dates) == 0) {
+  stop("The testing period has no date containing both occupied and unoccupied observations.")
+}
+mixed_test_date <- mixed_test_dates[1]
+mixed_test_date_row <- selected_test_by_date[
+  selected_test_by_date$Date == mixed_test_date,
+  , drop = FALSE
+]
+empty_test_dates <- selected_test_by_date$Date[
+  selected_test_by_date$Occupied == 0
+]
+selected_default_metrics <- classification_metrics(
+  test$occupied,
+  selected_test_probability,
+  0.50
+)
+selected_oof_metrics <- classification_metrics(
+  train_raw$occupied,
+  oof_predictions[[selected_model_name]],
+  selected_threshold
+)
+
+selected_test_prediction <- as.integer(
+  selected_test_probability >= selected_threshold
+)
+
+selected_confusion_matrix <- table(
+  Actual = factor(
+    test$occupied,
+    levels = c(0, 1),
+    labels = c("Unoccupied", "Occupied")
+  ),
+  Predicted = factor(
+    selected_test_prediction,
+    levels = c(0, 1),
+    labels = c("Unoccupied", "Occupied")
+  )
+)
+
+majority_baseline <- classification_metrics(
+  test$occupied,
+  rep(0, nrow(test)),
+  0.50
+)
+
+training_fit_table <- model_comparison[, c(
+  "Model", "AIC", "BIC", "McFadden_R2",
+  "Max_Abs_Coefficient", "Extreme_Probability_Pct",
+  "Converged", "Stable"
+)]
+
+validation_table <- model_comparison[, c(
+  "Model", "OOF_Threshold", "OOF_Youden",
+  "Test_ROC_AUC", "Test_PR_AUC", "Test_Brier",
+  "Test_LogLoss", "Test_Accuracy", "Test_Sensitivity",
+  "Test_Specificity", "Test_Precision", "Test_F1",
+  "Test_Balanced_Accuracy"
+)]
+
+default_threshold_table <- model_comparison[, c(
+  "Model", "Default_Accuracy",
+  "Default_Sensitivity", "Default_Specificity"
+)]
+
+nested_pairs <- list(
+  c("M1: CO2 only", "M2: CO2 + Temperature"),
+  c("M2: CO2 + Temperature", "M3: CO2 + Temperature + Light"),
+  c("M3: CO2 + Temperature + Light",
+    "M4: CO2 + Temperature + Light + PIR"),
+  c("M4: CO2 + Temperature + Light + PIR",
+    "M5: All five sensor types")
+)
+
+likelihood_ratio_table <- do.call(
+  rbind,
+  lapply(nested_pairs, function(pair) {
+    smaller <- models[[pair[1]]]
+    larger <- models[[pair[2]]]
+
+    deviance_reduction <- smaller$deviance - larger$deviance
+    degrees_freedom <- attr(logLik(larger), "df") -
+      attr(logLik(smaller), "df")
+
+    data.frame(
+      Comparison = paste(pair[1], "vs", pair[2]),
+      Deviance_Reduction = deviance_reduction,
+      Degrees_of_Freedom = degrees_freedom,
+      P_Value = pchisq(
+        deviance_reduction,
+        df = degrees_freedom,
+        lower.tail = FALSE
+      )
+    )
+  })
+)
+
+selected_coefficient_summary <- coef(summary(selected_model))
+selected_confidence_intervals <- confint.default(selected_model)
+
+selected_coefficient_table <- data.frame(
+  Term = rownames(selected_coefficient_summary),
+  Estimate = selected_coefficient_summary[, 1],
+  Standard_Error = selected_coefficient_summary[, 2],
+  Z_Value = selected_coefficient_summary[, 3],
+  P_Value = selected_coefficient_summary[, 4],
+  Odds_Ratio = exp(selected_coefficient_summary[, 1]),
+  OR_Lower_95 = exp(selected_confidence_intervals[, 1]),
+  OR_Upper_95 = exp(selected_confidence_intervals[, 2])
+)
+
+m1_co2_or <- exp(coef(models[["M1: CO2 only"]])["co2_ppm_z"])
+m1_co2_ci <- exp(confint.default(models[["M1: CO2 only"]])["co2_ppm_z", ])
+
+selected_co2_or <- exp(coef(selected_model)["co2_ppm_z"])
+selected_temp_or <- exp(coef(selected_model)["temp_mean_z"])
+selected_co2_ci <- exp(
+  confint.default(selected_model)["co2_ppm_z", ]
+)
+selected_temp_ci <- exp(
+  confint.default(selected_model)["temp_mean_z", ]
+)
+
+selected_co2_p <- coef(summary(selected_model))["co2_ppm_z", 4]
+selected_temp_p <- coef(summary(selected_model))["temp_mean_z", 4]
+
+selected_predictors <- c("co2_ppm_z", "temp_mean_z")
+selected_vif <- sapply(selected_predictors, function(variable) {
+  other_variable <- setdiff(selected_predictors, variable)
+  auxiliary_model <- lm(
+    as.formula(
+      paste(variable, "~", paste(other_variable, collapse = " + "))
+    ),
+    data = train
+  )
+  1 / (1 - summary(auxiliary_model)$r.squared)
+})
+
+selected_predictor_correlation <- cor(
+  train$co2_ppm_z,
+  train$temp_mean_z
+)
+
+selected_deviance_residuals <- residuals(
+  selected_model,
+  type = "deviance"
+)
+
+selected_lag1_acf <- as.numeric(
+  acf(
+    selected_deviance_residuals,
+    lag.max = 1,
+    plot = FALSE
+  )$acf[2]
+)
+
+selected_test_predictions <- data.frame(
+  Date = test$Date,
+  Time = test$Time,
+  Actual_Status = ifelse(test$occupied == 1, "Occupied", "Unoccupied"),
+  Predicted_Probability = selected_test_probability,
+  Predicted_Status = ifelse(
+    selected_test_prediction == 1,
+    "Occupied",
+    "Unoccupied"
+  )
+)
+
+calibration_rank <- rank(
+  selected_test_probability,
+  ties.method = "first"
+)
+calibration_breaks <- unique(
+  quantile(
+    calibration_rank,
+    probs = seq(0, 1, length.out = 11),
+    na.rm = TRUE
+  )
+)
+calibration_group <- cut(
+  calibration_rank,
+  breaks = calibration_breaks,
+  include.lowest = TRUE
+)
+
+calibration_data <- data.frame(
+  Bin = calibration_group,
+  Predicted = selected_test_probability,
+  Observed = test$occupied
+)
+
+calibration_summary <- aggregate(
+  cbind(Predicted, Observed) ~ Bin,
+  data = calibration_data,
+  FUN = mean
+)
+
+calibration_summary$Records <- as.integer(
+  table(calibration_group)[as.character(calibration_summary$Bin)]
+)
+```
+
+```{r check-abstract, include=FALSE}
+# The abstract reports the results from this fixed dataset.
+# Check that its figures still agree with the analysis when knitting.
+abstract_metrics <- round(100 * c(
+  selected_test_metrics$Accuracy,
+  mixed_test_date_row$Accuracy,
+  mixed_test_date_row$Sensitivity,
+  mixed_test_date_row$Specificity,
+  mixed_test_date_row$F1
+), 2)
+stopifnot(
+  nrow(raw) == 10129L,
+  length(train_dates) == 5L,
+  length(test_dates) == 2L,
+  selected_model_name == "M2: CO2 + Temperature",
+  as.Date(mixed_test_date, format = "%Y/%m/%d") == as.Date("2018-01-10"),
+  isTRUE(all.equal(abstract_metrics, c(96.53, 92.88, 87.07, 95.31, 87.82)))
+)
+```
+
+The models are fitted using the training observations only. The final two recording dates remain separate for the final testing process. In addition, the training data are evaluated through leave-one-recording-date-out validation. In each fold, one recording date is temporarily held out, the model is fitted using the other training dates, and predictions are generated for the held-out date.
+
+This process provides out-of-fold probabilities for every training observation. The operating threshold is then selected using these training-only predictions. The testing data are not used to choose the threshold.
+
+## Model fitting and convergence
+
+```{r}
+convergence_table <- data.frame(
+  Model = names(models),
+  Converged = vapply(models, function(x) isTRUE(x$converged), logical(1)),
+  AIC = vapply(models, AIC, numeric(1)),
+  BIC = vapply(models, BIC, numeric(1)),
+  Maximum_Absolute_Coefficient = model_comparison$Max_Abs_Coefficient,
+  Extreme_Training_Probabilities_Percent =
+    model_comparison$Extreme_Probability_Pct,
+  Stability_Check = ifelse(model_comparison$Stable, "Passed", "Flagged")
+)
+
+report_table(
+  convergence_table,
+  digits = 3,
+  caption = "Model convergence and coefficient stability checks"
+)
+```
+
+All candidate models are examined for convergence and coefficient stability. A model can technically converge while still producing very large coefficient estimates and fitted probabilities that are extremely close to zero or one. This pattern may indicate complete or quasi-complete separation, which can make coefficient estimates and odds ratios unstable.
+
+For this investigation, a model is flagged for further review if its maximum absolute predictor coefficient is at least 10 or if at least 5% of its training probabilities are below $10^{-6}$ or above $1-10^{-6}$. These are practical warning rules used for this comparison, not a formal statistical test for separation.
+
+The stability check is important because a model should not be selected only because it produces a very low AIC or a high training fit. Its coefficients and predicted probabilities must also behave reasonably when the model is applied to later observations.
+
+## Training-set model comparison
+
+```{r}
+report_table(
+  training_fit_table,
+  digits = 3,
+  caption = "Training-set model fit and stability comparison"
+)
+```
+
+The AIC and BIC values describe how well each model fits the training observations while accounting for model complexity. Lower values usually indicate a better balance between fit and complexity. However, these measures are calculated from the training data. They do not guarantee that the model will make reliable predictions on later dates.
+
+The models that include light have much lower training AIC and BIC values. At first, this appears to support adding light as a predictor. However, the coefficient stability table must also be considered. If the model produces extremely large coefficients and probabilities close to zero or one, its strong training fit may be associated with separation and may not transfer reliably to the testing period.
+
+## Likelihood-ratio comparisons of nested models
+
+Because the candidate models are nested, likelihood-ratio comparisons can be used to examine whether adding a predictor improves the training model fit.
+
+```{r}
+report_table(
+  likelihood_ratio_table,
+  digits = 4,
+  caption = "Likelihood-ratio comparisons between consecutive models"
+)
+```
+
+The first comparison examines whether temperature adds information beyond CO2. The next comparisons examine the additional contribution of light, PIR, and sound. A small p-value indicates that the larger model provides a statistically detectable improvement in training fit under the likelihood-ratio test.
+
+However, these p-values should be interpreted cautiously. The observations are collected repeatedly over time, so they are not fully independent. In addition, the larger models show signs of separation. Therefore, the likelihood-ratio results are treated as supporting evidence about training fit rather than the final basis for selecting a model.
+
+## Coefficient interpretation for the selected model
+
+The final model is selected from the models that pass the stated stability checks. Among those stable models, the model with the highest training-only out-of-fold Youden statistic is selected. This selection rule favors a model that has reasonable coefficient behavior and can distinguish occupied from unoccupied observations across held-out training dates.
+
+```{r}
+report_table(
+  selected_coefficient_table,
+  digits = 4,
+  caption = paste("Coefficient estimates and odds ratios for", selected_model_name)
+)
+```
+
+## Overall likelihood-ratio test of the selected model
+
+The overall likelihood-ratio test compares the selected model with an intercept-only model. Unlike the individual coefficient tests, this test evaluates whether the selected predictors, considered together, improve the model fit.
+
+```{r}
+report_table(
+  selected_model_lrt_result,
+  digits = 4,
+  caption = "Likelihood-ratio test of the selected model against the intercept-only model"
+)
+```
+
+The likelihood-ratio test gives a p-value of **`r format.pval(selected_model_lrt_result$P_Value, digits = 4, eps = 0.0001)`**. At the 0.05 significance level, **`r ifelse(selected_model_lrt_result$P_Value < 0.05, "the null hypothesis is rejected", "the null hypothesis is not rejected")`**. This result indicates whether CO2 and temperature, when considered together, improve the training model fit compared with using an intercept alone. It does not by itself establish that the model will predict accurately on new dates; the testing metrics and diagnostics are still needed.
+
+The selected logistic regression model is:
+
+$$\log\left(\frac{\hat{p}}{1-\hat{p}}\right)
+=
+`r round(coef(selected_model)[1], 4)`
++
+`r round(coef(selected_model)["co2_ppm_z"], 4)`Z_{CO2}
++
+`r round(coef(selected_model)["temp_mean_z"], 4)`Z_{Temperature}$$
+
+The odds ratio for CO2 is **`r round(selected_co2_or, 3)`**, with a 95% confidence interval from **`r round(selected_co2_ci[1], 3)` to `r round(selected_co2_ci[2], 3)`**. This means that, after accounting for average temperature, a one-standard-deviation increase in CO2 is associated with a change in the odds of occupancy by a factor of approximately **`r round(selected_co2_or, 3)`**.
+
+The odds ratio for average temperature is **`r round(selected_temp_or, 3)`**, with a 95% confidence interval from **`r round(selected_temp_ci[1], 3)` to `r round(selected_temp_ci[2], 3)`**. Therefore, while CO2 is held constant, a one-standard-deviation increase in average temperature is associated with approximately **`r round(selected_temp_or, 2)` times the odds of occupancy** in this fitted model.
+
+The coefficient estimates are conditional relationships. They describe the association of each predictor with occupancy while the other included predictor is held constant. They do not mean that changing CO2 or temperature will directly cause a person to enter or leave a room.
+
+## Why the CO2 coefficient changes after temperature is included
+
+The CO2-only model provides an odds ratio of approximately **`r round(m1_co2_or, 3)`** for a one-standard-deviation increase in CO2. In the selected model, the adjusted CO2 odds ratio is approximately **`r round(selected_co2_or, 3)`**.
+
+This change in direction is important. CO2 and temperature are strongly correlated in the training data, with a Pearson correlation of approximately **`r round(selected_predictor_correlation, 3)`**. When two predictors contain overlapping information, the coefficient of one predictor may change after the other is included. This is sometimes described as a suppression effect.
+
+The variance inflation factors for the two predictors are approximately **`r round(selected_vif["co2_ppm_z"], 3)`** for CO2 and **`r round(selected_vif["temp_mean_z"], 3)`** for temperature. These values indicate that the predictors share information, although the values are below the commonly used warning level of 5. The adjusted CO2 coefficient should therefore be interpreted as its unique association after accounting for temperature, not as evidence that higher CO2 reduces occupancy.
+
+## Model-related visualization: ROC curves
+
+```{r}
+roc_curve_data <- function(actual, probability) {
+  ordering <- order(probability, decreasing = TRUE)
+  ordered_actual <- as.integer(actual[ordering])
+
+  true_positive_rate <- cumsum(ordered_actual == 1) / sum(actual == 1)
+  false_positive_rate <- cumsum(ordered_actual == 0) / sum(actual == 0)
+
+  data.frame(
+    False_Positive_Rate = c(0, false_positive_rate),
+    True_Positive_Rate = c(0, true_positive_rate)
+  )
+}
+
+roc_colors <- c(
+  "steelblue", "darkgreen", "darkorange", "purple", "firebrick"
+)
+
+plot(
+  NA,
+  xlim = c(0, 1),
+  ylim = c(0, 1),
+  xlab = "False Positive Rate",
+  ylab = "True Positive Rate (Sensitivity)",
+  main = "ROC Curves on the Chronological Testing Set"
+)
+abline(0, 1, lty = 2, col = "gray50")
+
+for (i in seq_along(models)) {
+  model_name <- names(models)[i]
+  curve_data <- roc_curve_data(
+    test$occupied,
+    test_probabilities[[model_name]]
+  )
+  lines(
+    curve_data$False_Positive_Rate,
+    curve_data$True_Positive_Rate,
+    col = roc_colors[i],
+    lwd = 2
+  )
+}
+
+legend(
+  "bottomright",
+  legend = paste0(
+    names(models),
+    " (AUC = ",
+    sprintf("%.3f", model_comparison$Test_ROC_AUC),
+    ")"
+  ),
+  col = roc_colors,
+  lwd = 2,
+  bty = "n",
+  cex = 0.68
+)
+```
+
+The ROC curve shows the relationship between sensitivity and the false positive rate across possible classification thresholds. A curve closer to the upper-left corner indicates stronger ability to rank occupied observations above unoccupied observations. The ROC-AUC summarizes this ranking performance, but it does not identify the best operating threshold by itself.
+
+The comparison shows that the larger models may achieve high ROC-AUC values. However, their probability calibration and threshold stability must also be examined. A high ROC-AUC does not automatically mean that a model will classify observations correctly at a threshold selected from earlier dates.
+
+# V. Evaluating Predictions and Model Limitations
+
+## Out-of-fold threshold selection
+
+The threshold for each model is selected using leave-one-recording-date-out predictions from the training set. This avoids using the final testing observations to choose the threshold.
+
+```{r}
+oof_threshold_table <- model_comparison[, c(
+  "Model", "OOF_Threshold", "OOF_Youden",
+  "OOF_Accuracy", "OOF_Sensitivity",
+  "OOF_Specificity", "OOF_F1"
+)]
+
+report_table(
+  oof_threshold_table,
+  digits = 4,
+  caption = "Training-only operating thresholds and out-of-fold performance"
+)
+```
+
+The threshold is not automatically fixed at 0.50 because the dataset contains more unoccupied than occupied observations. A threshold of 0.50 may favor the majority class and miss occupied periods. The selected threshold is therefore based on the balance between sensitivity and specificity in the training-only out-of-fold predictions.
+
+For the selected model, the chosen operating threshold is **`r round(selected_threshold, 4)`**. This threshold is fixed before evaluating the final testing observations.
+
+## Testing-set model comparison
+
+```{r}
+report_table(
+  validation_table,
+  digits = 4,
+  caption = "Final testing-set performance using training-selected thresholds"
+)
+```
+
+The testing comparison includes ROC-AUC, average precision, Brier score, log loss, and classification measures. These metrics provide different views of model performance.
+
+ROC-AUC and average precision evaluate how well the predicted probabilities rank occupied observations. Brier score and log loss evaluate the quality of the predicted probabilities. Accuracy, sensitivity, specificity, precision, and F1-score evaluate the classifications made using the operating threshold selected from the training data.
+
+The results should be interpreted together. For example, a model may rank observations well but still produce probabilities that are poorly calibrated or a threshold that does not transfer to later recording dates.
+
+## Comparison using the default 0.50 threshold
+
+```{r}
+report_table(
+  default_threshold_table,
+  digits = 4,
+  caption = "Testing-set classification results using the default 0.50 threshold"
+)
+```
+
+The default threshold provides a useful reference point. However, the selected model's sensitivity at 0.50 may be lower than its sensitivity at the training-selected operating threshold. This demonstrates why the classification threshold should be considered separately from the model coefficients.
+
+## Testing-set predictions for the selected model
+
+```{r}
+report_table(
+  head(selected_test_predictions, 15),
+  digits = 4,
+  caption = "First 15 testing observations with predicted occupancy probabilities"
+)
+```
+
+The predicted probability represents the model's estimated chance that an observation belongs to the occupied category. A probability at or above the selected threshold is classified as occupied. A probability below the threshold is classified as unoccupied.
+
+The table shows how the selected model converts environmental sensor measurements into occupancy predictions. These predictions are estimates, not direct observations. The recorded occupancy label remains the ground truth used to evaluate the model.
+
+## Confusion matrix of the selected model
+
+```{r}
+report_table(
+  data.frame(Actual = rownames(selected_confusion_matrix),
+             as.data.frame.matrix(selected_confusion_matrix),
+             row.names = NULL, check.names = FALSE),
+  caption = "Confusion matrix for the selected model on the testing set"
+)
+```
+
+The confusion matrix separates correct predictions from classification errors:
+
+- **True negatives (TN):** unoccupied observations correctly classified as unoccupied.
+- **True positives (TP):** occupied observations correctly classified as occupied.
+- **False positives (FP):** unoccupied observations incorrectly classified as occupied.
+- **False negatives (FN):** occupied observations incorrectly classified as unoccupied.
+
+```{r}
+report_table(
+  selected_test_metrics,
+  digits = 4,
+  caption = "Selected model classification metrics on the testing set"
+)
+```
+
+The selected model correctly identifies **`r selected_test_metrics$TP` occupied observations** and **`r selected_test_metrics$TN` unoccupied observations**. It produces **`r selected_test_metrics$FP` false positives** and **`r selected_test_metrics$FN` false negatives**.
+
+Its testing accuracy is **`r round(100 * selected_test_metrics$Accuracy, 2)`%**. Its sensitivity is **`r round(100 * selected_test_metrics$Sensitivity, 2)`%**, meaning it detects approximately that share of the occupied observations. Its specificity is **`r round(100 * selected_test_metrics$Specificity, 2)`%**, meaning it correctly identifies that share of the unoccupied observations.
+
+In addition, its precision is **`r round(100 * selected_test_metrics$Precision, 2)`%**. This means that when the model predicts an observation as occupied, approximately that percentage of those predictions are correct. The F1-score is **`r round(100 * selected_test_metrics$F1, 2)`%**, which summarizes the balance between precision and sensitivity.
+
+## Testing performance by recording date
+
+The pooled testing metrics combine the final two recording dates. Since occupancy conditions differ across dates, the pooled results are also examined separately for each date. This is important because a date containing only unoccupied observations can increase overall accuracy without providing evidence that the model can detect occupied observations on that date.
+
+```{r}
+report_table(
+  selected_test_by_date,
+  digits = 4,
+  caption = "Selected-model performance reported separately for each testing date"
+)
+```
+
+On **`r mixed_test_date`**, which contains both occupied and unoccupied observations, the selected model achieves **`r round(100 * mixed_test_date_row$Accuracy, 2)`% accuracy**, **`r round(100 * mixed_test_date_row$Sensitivity, 2)`% sensitivity**, **`r round(100 * mixed_test_date_row$Specificity, 2)`% specificity**, and an **`r round(100 * mixed_test_date_row$F1, 2)`% F1-score**. This date provides the more informative test of the model's ability to distinguish between the two occupancy classes.
+
+The other testing date(s), **`r paste(empty_test_dates, collapse = ", ")`**, contain no occupied observations. Therefore, sensitivity and ROC-AUC cannot be estimated for those date(s), because there are no positive cases to detect or compare. Correctly classifying an all-empty day is useful, but it does not demonstrate that the model can detect occupancy on that day. As a result, the pooled testing accuracy should not be reported alone. The date-specific results provide a clearer view of the model's performance.
+
+## Comparison with a majority-class baseline
+
+A majority-class baseline predicts every testing observation as unoccupied. This is a simple reference point because unoccupied observations are more common in the dataset.
+
+```{r}
+baseline_table <- rbind(
+  data.frame(
+    Model = "Always predict unoccupied",
+    Accuracy = majority_baseline$Accuracy,
+    Sensitivity = majority_baseline$Sensitivity,
+    Specificity = majority_baseline$Specificity,
+    Precision = majority_baseline$Precision,
+    F1 = majority_baseline$F1,
+    Balanced_Accuracy = majority_baseline$Balanced_Accuracy
+  ),
+  data.frame(
+    Model = selected_model_name,
+    Accuracy = selected_test_metrics$Accuracy,
+    Sensitivity = selected_test_metrics$Sensitivity,
+    Specificity = selected_test_metrics$Specificity,
+    Precision = selected_test_metrics$Precision,
+    F1 = selected_test_metrics$F1,
+    Balanced_Accuracy = selected_test_metrics$Balanced_Accuracy
+  )
+)
+
+report_table(
+  baseline_table,
+  digits = 4,
+  caption = "Selected model compared with the majority-class baseline"
+)
+```
+
+The majority-class baseline obtains an accuracy of **`r round(100 * majority_baseline$Accuracy, 2)`%** simply by predicting that every observation is unoccupied. However, its sensitivity is zero because it does not detect any occupied observations.
+
+In comparison, the selected model reaches an accuracy of **`r round(100 * selected_test_metrics$Accuracy, 2)`%** while detecting **`r round(100 * selected_test_metrics$Sensitivity, 2)`%** of the occupied observations. Therefore, the selected model provides more useful information than accuracy alone suggests. It does not simply repeat the majority class; it identifies both occupied and unoccupied observations.
+
+## Default threshold versus selected threshold
+
+```{r}
+threshold_comparison <- rbind(
+  data.frame(
+    Threshold_Type = "Default threshold (0.50)",
+    classification_metrics(
+      test$occupied,
+      selected_test_probability,
+      0.50
+    )
+  ),
+  data.frame(
+    Threshold_Type = "Training-selected threshold",
+    selected_test_metrics
+  )
+)
+
+report_table(
+  threshold_comparison,
+  digits = 4,
+  caption = "Effect of the classification threshold on the selected model"
+)
+```
+
+The comparison shows that the classification threshold affects the balance between false positives and false negatives. A higher threshold generally requires stronger evidence before the model predicts occupancy. This may reduce false alarms but can also cause more occupied observations to be missed.
+
+For this investigation, the training-selected threshold is used because detecting occupied periods is important for the intended application. The final threshold is still evaluated on the separate testing set, and its performance should be checked again before the model is used in another building.
+
+## Probability quality and calibration
+
+```{r}
+report_table(
+  calibration_summary,
+  digits = 4,
+  caption = "Calibration summary for the selected model on the testing set"
+)
+```
+
+```{r}
+plot(
+  calibration_summary$Predicted,
+  calibration_summary$Observed,
+  pch = 19,
+  type = "b",
+  col = "steelblue",
+  xlim = c(0, 1),
+  ylim = c(0, 1),
+  xlab = "Mean predicted probability",
+  ylab = "Observed occupied proportion",
+  main = "Calibration Plot for the Selected Model"
+)
+abline(0, 1, lty = 2, col = "gray40")
+```
+
+A calibration plot compares the average predicted probability with the actual proportion of occupied observations in groups of similar predicted probabilities. Points close to the diagonal line indicate that predicted probabilities are reasonably aligned with observed outcomes. Large differences from the line suggest that the probabilities may be too high or too low.
+
+The selected model's Brier score is **`r round(model_comparison$Test_Brier[match(selected_model_name, model_comparison$Model)], 4)`**, while its log loss is **`r round(model_comparison$Test_LogLoss[match(selected_model_name, model_comparison$Model)], 4)`**. Lower values indicate better probability quality. These measures are useful because a model should not only assign the correct class; its probability estimates should also be reasonable.
+
+## Residual diagnostics
+
+```{r}
+old_par <- par(no.readonly = TRUE)
+par(mar = c(4.5, 4.5, 2.6, 1) + 0.1, cex.main = 0.9)
+plot(
+  fitted(selected_model),
+  selected_deviance_residuals,
+  pch = 16,
+  cex = 0.45,
+  col = "steelblue",
+  xlab = "Fitted occupancy probability",
+  ylab = "Deviance residual",
+  main = "Deviance Residuals for the Selected Logistic Model"
+)
+abline(h = 0, lty = 2, col = "red3")
+par(old_par)
+```
+
+The deviance residual plot is used to inspect whether the model leaves visible patterns unexplained. Ideally, the residuals should be distributed around zero without a clear systematic pattern. However, logistic regression residuals are not expected to behave exactly like residuals from ordinary least squares regression. The plot is therefore used as a diagnostic aid rather than as a stand-alone test of model quality.
+
+## Time dependence of the residuals
+
+```{r}
+acf(
+  selected_deviance_residuals,
+  lag.max = 20,
+  main = "Autocorrelation of Selected-Model Deviance Residuals"
+)
+```
+
+The lag-1 residual autocorrelation is approximately **`r round(selected_lag1_acf, 3)`**. A strong positive autocorrelation indicates that nearby observations tend to have related residual patterns. This is expected to be a concern because sensor readings are collected repeatedly at short intervals.
+
+This result is important for interpretation. Although the dataset contains more than ten thousand rows, the observations should not be treated as ten thousand fully independent room conditions. The high serial dependence may make ordinary GLM standard errors and p-values appear more certain than they would be if the temporal structure were fully modeled. The chronological testing split helps reduce direct leakage between neighboring observations, but it does not remove the dependence within each recording period.
+
+## Why the larger models were not selected
+
+The models that include light, PIR, and sound produce very low training AIC and BIC values and high out-of-fold classification results. However, their coefficient stability checks show that many fitted training probabilities are extremely close to zero or one. Their coefficients are also much larger than those of the simpler models. This pattern is consistent with separation and indicates that the model estimates may be unstable.
+
+The later testing results provide another warning. Although the larger models have high ROC-AUC values, their training-selected thresholds do not transfer well to the final testing dates. Their sensitivity is much lower than that of the selected two-sensor model. In addition, their Brier scores and log-loss values are worse, which indicates weaker probability quality.
+
+This difference shows why model selection should not depend on AIC, BIC, or ROC-AUC alone. A model can fit the training data very closely and rank observations well, yet still produce probabilities or classifications that are not reliable at the operating threshold used on later dates.
+
+## Limitations and risks
+
+Several limitations should be considered before using the findings in practice.
+
+1.  **Single-room setting.** The dataset was collected in one controlled room. Sensor behavior may differ in classrooms, offices, homes, and larger buildings. Therefore, the results cannot automatically be generalized to other locations.
+
+2.  **Limited recording dates.** The supplied file contains seven distinct recording dates across a period of approximately 20 calendar days. The final testing set contains only two recording dates. In addition, one of the testing dates contains no occupied observations. This limits the amount of independent evidence available for evaluating performance across different days.
+
+3.  **Serial dependence.** Sensor readings were recorded at approximately 30-second intervals. Consecutive readings may be very similar because room conditions do not change completely every 30 seconds. The residual autocorrelation confirms that the observations are not fully independent.
+
+4.  **Class imbalance.** Unoccupied observations make up a large share of the dataset. This can make accuracy appear high even when a model misses occupied observations. The study therefore reports sensitivity, specificity, precision, F1-score, and balanced accuracy in addition to accuracy.
+
+5.  **Controlled environment.** The original experiment did not use an HVAC system. In an actual building, ventilation, air conditioning, open windows, sunlight, room layout, and other environmental conditions may change the sensor readings.
+
+6.  **Binary outcome.** The original occupancy count ranges from zero to three people. This study groups all positive counts into one occupied category. As a result, it does not distinguish between one, two, or three occupants.
+
+7.  **No direct energy measurement.** The dataset does not contain electricity consumption, lighting energy use, or HVAC energy use. Therefore, the study cannot calculate actual energy savings. It can only discuss how occupancy information may support future demand-based building controls.
+
+8.  **Correlated predictors.** CO2 and temperature are strongly correlated. Their adjusted coefficients must be interpreted carefully because each coefficient represents the association after accounting for the other predictor.
+
+9.  **Threshold and site dependence.** The selected operating threshold was estimated from the training data. A different building may require a different threshold because of its room size, ventilation, sensor placement, and occupancy pattern.
+
+These limitations do not make the analysis useless. Instead, they define what the results can reasonably support. The findings provide evidence for a possible sensor combination in the experimental setting, but a new pilot study would be needed before using the model in an actual building.
+
+# VI. Findings and Recommendations
+
+## Main findings
+
+The analysis shows that environmental sensor measurements contain useful information for distinguishing occupied and unoccupied observations. The average CO2 concentration, average temperature, average light intensity, average sound output, and PIR motion indicator all show differences between the two occupancy groups.
+
+However, the models do not provide the same level of stability. The CO2-only model establishes a useful baseline, but adding temperature improves the training-only out-of-fold performance. The models that include light, PIR, and sound show much stronger training fit, but their large coefficients and extreme fitted probabilities raise concerns about separation. Their thresholds also do not transfer as well to the final testing dates.
+
+Taken together, the results support a simpler model that uses CO2 and temperature. It provides a useful balance between the number of sensor types, coefficient stability, and testing performance.
+
+## The model verdict: WHY THIS MODEL?
+
+### 1. Which model was ultimately selected?
+
+The selected model is **`r selected_model_name`**. It uses two sensor types: carbon dioxide and temperature.
+
+The model was selected using a training-only procedure. First, models with unstable coefficients or extreme fitted probabilities were flagged. Among the models that passed the stability checks, the model with the highest leave-one-recording-date-out Youden statistic was selected. The final testing observations were then used to evaluate the selected model.
+
+### 2. Which competing model or approach was not selected?
+
+The CO2-only model was not selected because it had weaker out-of-fold performance than the two-sensor model. The larger models that included light, PIR, and sound were also not selected because their coefficient estimates and fitted probabilities showed signs of separation. Although they produced strong training fit and high ROC-AUC values, their operating thresholds did not transfer reliably to the later testing dates.
+
+### 3. What statistical evidence supports the decision?
+
+The selected model achieved a pooled testing ROC-AUC of **`r round(model_comparison$Test_ROC_AUC[match(selected_model_name, model_comparison$Model)], 4)`** and an average precision of **`r round(model_comparison$Test_PR_AUC[match(selected_model_name, model_comparison$Model)], 4)`**. Across both testing dates, it obtained **`r round(100 * selected_test_metrics$Accuracy, 2)`% accuracy**. On the date containing both occupancy classes, it obtained **`r round(100 * mixed_test_date_row$Accuracy, 2)`% accuracy**, **`r round(100 * mixed_test_date_row$Sensitivity, 2)`% sensitivity**, **`r round(100 * mixed_test_date_row$Specificity, 2)`% specificity**, and an **`r round(100 * mixed_test_date_row$F1, 2)`% F1-score**. Reporting both results prevents the all-unoccupied testing date from making the pooled accuracy appear stronger than the mixed-class date alone.
+
+It also produced a Brier score of **`r round(model_comparison$Test_Brier[match(selected_model_name, model_comparison$Model)], 4)`** and a log loss of **`r round(model_comparison$Test_LogLoss[match(selected_model_name, model_comparison$Model)], 4)`**. These results show that the selected model performs well on the final chronological testing set while using fewer sensor types than the larger alternatives.
+
+### 4. What limitation should be considered?
+
+The model was evaluated using observations from one experimental room and only two final testing dates. The final testing period also contains one date with occupied observations and one date with no occupied observations. The results therefore do not prove that the same performance will occur in other rooms, buildings, or seasons. A pilot deployment and additional data collection would be needed before the model is used for actual building control.
+
+## Meaning of the selected model
+
+The selected model suggests that CO2 and temperature may provide a useful combination for detecting room occupancy in the experimental dataset. This is important because the model does not need to use all five sensor types to achieve strong testing performance.
+
+In a possible smart-building application, the predicted occupancy probability could be sent to a building management system. The system could use this information as one input when deciding whether lighting or ventilation should remain active. For example, a room with a consistently low occupancy probability may be considered for an energy-saving mode. However, the model should not immediately turn off essential systems based on one reading. A practical deployment should use a short confirmation period, a safety rule, and a manual override.
+
+The selected model also does not use camera images or sound sensor readings. This may reduce the amount of personal information collected by the sensing system. Nevertheless, the model still needs proper testing and should not be described as fully privacy-proof. Environmental measurements can still reveal patterns about room use.
+
+## Recommendation
+
+For the experimental dataset, the CO2-plus-temperature model is the preferred option among the candidate models that passed the stability checks. It uses fewer sensor types than the larger models and provides strong testing performance.
+
+For a future application, a pilot system could begin with CO2 and temperature sensing. The model should be recalibrated using data from the actual building, and the operating threshold should reflect the cost of missed occupancy and false alarms. The system should also include a manual override and should not depend on a single prediction to control essential building services.
+
+Most importantly, future testing should include more recording dates, different room layouts, different occupancy patterns, and direct energy measurements. This would help determine whether the occupancy predictions can lead to measurable improvements in building operation.
+
+## Conclusion
+
+The investigation demonstrates that environmental sensor data can be used with logistic regression to estimate whether a room is occupied or unoccupied. Among the stable candidate models, the CO2-plus-temperature model provides the most practical balance between simplicity and predictive performance in the chronological testing set.
+
+The larger models show that adding more sensor types can greatly improve training fit, but their coefficient estimates and probability thresholds may become unstable. Therefore, a model should not be selected based only on the lowest AIC, highest training fit, or highest ROC-AUC. Model stability, threshold behavior, and performance on later observations must also be considered.
+
+The findings support the use of a small environmental sensor combination as a possible starting point for camera-free occupancy detection. The pooled testing accuracy is interpreted alongside the results for the date containing both occupancy classes, because the other testing date contains only unoccupied observations. However, because the data come from one controlled room and do not measure electricity use, further testing is needed before making claims about general building performance or energy savings.
+
+# VII. Independent Learning Reflection
+
+I chose this topic because I wanted to investigate a practical problem related to technology, privacy, and energy use. Many buildings operate lights and ventilation systems throughout the day, even when some rooms are not occupied. I became interested in whether environmental sensors could provide enough information to identify room occupancy without relying on cameras.
+
+The most important part of the investigation was comparing different combinations of sensor types. It seemed reasonable at first to expect that a model using more sensors would always perform better. However, the results showed that a model with more predictors can also produce unstable coefficients and probabilities that do not transfer well to later observations. This helped me understand why model selection should consider more than training accuracy or AIC.
+
+Another challenge was handling the time structure of the dataset. The readings were collected at short intervals, so randomly splitting individual rows could place very similar observations in both the training and testing sets. Using a chronological split provided a more careful way to evaluate later observations. At the same time, the residual autocorrelation showed that the observations were still related over time, which is an important limitation that should not be ignored.
+
+If I had more time and access to additional data, I would test the selected sensor combination in other rooms and buildings. I would also collect direct electricity-consumption measurements to determine whether occupancy-based controls could produce measurable energy savings. These improvements would help establish whether the findings can be applied beyond the original experimental room.
+
+\newpage
+
+# VIII. Appendix
+
+## H.1 Data dictionary
+
+```{r}
+data_dictionary <- data.frame(
+  Variable = c(
+    "Date", "Time", "S1_Temp to S4_Temp",
+    "S1_Light to S4_Light", "S1_Sound to S4_Sound",
+    "S5_CO2", "S5_CO2_Slope", "S6_PIR", "S7_PIR",
+    "Room_Occupancy_Count", "temp_mean", "light_mean",
+    "sound_mean", "co2_ppm", "pir_any", "occupied"
+  ),
+  Description = c(
+    "Date of the sensor observation",
+    "Time of the sensor observation",
+    "Four temperature readings in degrees Celsius",
+    "Four light intensity readings in lux",
+    "Four sound sensor outputs in volts",
+    "Carbon dioxide concentration in parts per million",
+    "Derived slope of CO2 readings over a sliding window",
+    "Binary passive infrared motion reading",
+    "Binary passive infrared motion reading",
+    "Original ground-truth occupancy count from zero to three",
+    "Row mean of the four temperature readings",
+    "Row mean of the four light readings",
+    "Row mean of the four sound sensor outputs",
+    "CO2 reading used in the analysis",
+    "One if either PIR sensor detects motion; otherwise zero",
+    "One if occupancy count is greater than zero; otherwise zero"
+  )
+)
+
+report_table(
+  data_dictionary,
+  caption = "Data dictionary for the original and constructed variables"
+)
+```
+
+## H.2 Model equations
+
+The five candidate models are expressed as follows:
+
+**Model 1 — CO2 only**
+
+$$\log\left(\frac{p}{1-p}\right)
+=
+\beta_0+\beta_1Z_{CO2}$$
+
+**Model 2 — CO2 and temperature**
+
+$$\log\left(\frac{p}{1-p}\right)
+=
+\beta_0+\beta_1Z_{CO2}+\beta_2Z_{Temperature}$$
+
+**Model 3 — CO2, temperature, and light**
+
+$$\log\left(\frac{p}{1-p}\right)
+=
+\beta_0+\beta_1Z_{CO2}+\beta_2Z_{Temperature}
++\beta_3Z_{Light}$$
+
+**Model 4 — CO2, temperature, light, and PIR**
+
+$$\log\left(\frac{p}{1-p}\right)
+=
+\beta_0+\beta_1Z_{CO2}+\beta_2Z_{Temperature}
++\beta_3Z_{Light}+\beta_4PIR$$
+
+**Model 5 — All five sensor types**
+
+$$\log\left(\frac{p}{1-p}\right)
+=
+\beta_0+\beta_1Z_{CO2}+\beta_2Z_{Temperature}
++\beta_3Z_{Light}+\beta_4PIR+\beta_5Z_{Sound}$$
+
+In these equations, $p$ represents the probability that the room is occupied. The $Z$ terms represent standardized continuous sensor variables. The PIR variable is binary.
+
+## H.3 Complete reproducible R code
+
+The following code contains the main data preparation, feature construction, chronological split, model fitting, threshold selection, and evaluation steps. It is included for reproducibility and can be copied into a separate R script if needed. The code is not re-run in this appendix because the same analysis has already been performed in the main sections.
+
+```{r, eval=FALSE, echo=TRUE}
+# 1. Import the dataset
+data_path <- "Occupancy_Estimation.csv"
+
+if (!file.exists(data_path)) {
+  stop("Place Occupancy_Estimation.csv in the same folder as this script.")
+}
+
+raw <- read.csv(data_path, stringsAsFactors = FALSE)
+
+# 2. Prepare timestamp and sort observations
+raw$timestamp <- as.POSIXct(
+  paste(raw$Date, raw$Time),
+  format = "%Y/%m/%d %H:%M:%S",
+  tz = "UTC"
+)
+raw <- raw[order(raw$timestamp), ]
+
+# 3. Construct the analysis variables
+raw$temp_mean <- rowMeans(raw[, paste0("S", 1:4, "_Temp")])
+raw$light_mean <- rowMeans(raw[, paste0("S", 1:4, "_Light")])
+raw$sound_mean <- rowMeans(raw[, paste0("S", 1:4, "_Sound")])
+raw$co2_ppm <- raw$S5_CO2
+raw$pir_any <- as.integer(raw$S6_PIR == 1 | raw$S7_PIR == 1)
+raw$occupied <- as.integer(raw$Room_Occupancy_Count > 0)
+
+# 4. Create a chronological training and testing split
+recording_dates <- unique(raw$Date)
+test_dates <- tail(recording_dates, 2)
+train_dates <- head(recording_dates, -2)
+
+train_raw <- raw[raw$Date %in% train_dates, ]
+test_raw <- raw[raw$Date %in% test_dates, ]
+
+# 5. Standardize using training-set means and standard deviations
+continuous_variables <- c(
+  "co2_ppm", "temp_mean", "light_mean", "sound_mean"
+)
+
+standardize_data <- function(reference_data, new_data, variables) {
+  reference_scaled <- reference_data
+  new_scaled <- new_data
+
+  for (variable in variables) {
+    center_value <- mean(reference_data[[variable]])
+    scale_value <- sd(reference_data[[variable]])
+
+    reference_scaled[[paste0(variable, "_z")]] <-
+      (reference_data[[variable]] - center_value) / scale_value
+    new_scaled[[paste0(variable, "_z")]] <-
+      (new_data[[variable]] - center_value) / scale_value
+  }
+
+  list(train = reference_scaled, test = new_scaled)
+}
+
+scaled <- standardize_data(
+  train_raw,
+  test_raw,
+  continuous_variables
+)
+train <- scaled$train
+test <- scaled$test
+
+# 6. Define the candidate logistic regression models
+model_formulas <- list(
+  "M1: CO2 only" = occupied ~ co2_ppm_z,
+  "M2: CO2 + Temperature" = occupied ~ co2_ppm_z + temp_mean_z,
+  "M3: CO2 + Temperature + Light" =
+    occupied ~ co2_ppm_z + temp_mean_z + light_mean_z,
+  "M4: CO2 + Temperature + Light + PIR" =
+    occupied ~ co2_ppm_z + temp_mean_z + light_mean_z + pir_any,
+  "M5: All five sensor types" =
+    occupied ~ co2_ppm_z + temp_mean_z + light_mean_z +
+      pir_any + sound_mean_z
+)
+
+# 7. Fit the models using the training data
+models <- lapply(
+  model_formulas,
+  function(formula) {
+    glm(
+      formula,
+      data = train,
+      family = binomial(link = "logit"),
+      control = glm.control(maxit = 100, epsilon = 1e-8)
+    )
+  }
+)
+
+# 8. Generate testing probabilities
+test_probabilities <- lapply(
+  models,
+  function(model) {
+    predict(model, newdata = test, type = "response")
+  }
+)
+
+# 9. Calculate classification metrics
+classification_metrics <- function(actual, probability, threshold) {
+  predicted <- as.integer(probability >= threshold)
+
+  tp <- sum(actual == 1 & predicted == 1)
+  tn <- sum(actual == 0 & predicted == 0)
+  fp <- sum(actual == 0 & predicted == 1)
+  fn <- sum(actual == 1 & predicted == 0)
+
+  sensitivity <- tp / (tp + fn)
+  specificity <- tn / (tn + fp)
+  precision <- if ((tp + fp) == 0) 0 else tp / (tp + fp)
+  f1 <- if ((precision + sensitivity) == 0) {
+    0
+  } else {
+    2 * precision * sensitivity / (precision + sensitivity)
+  }
+
+  data.frame(
+    Accuracy = (tp + tn) / length(actual),
+    Sensitivity = sensitivity,
+    Specificity = specificity,
+    Precision = precision,
+    F1 = f1,
+    Balanced_Accuracy = (sensitivity + specificity) / 2,
+    TP = tp,
+    FP = fp,
+    TN = tn,
+    FN = fn
+  )
+}
+
+# 10. Calculate ROC-AUC using ranks
+roc_auc_rank <- function(actual, probability) {
+  n_positive <- sum(actual == 1)
+  n_negative <- sum(actual == 0)
+  ranks <- rank(probability, ties.method = "average")
+
+  (
+    sum(ranks[actual == 1]) -
+      n_positive * (n_positive + 1) / 2
+  ) / (n_positive * n_negative)
+}
+
+# 11. Generate leave-one-recording-date-out predictions
+oof_predictions <- setNames(
+  lapply(names(model_formulas), function(x) rep(NA_real_, nrow(train_raw))),
+  names(model_formulas)
+)
+
+for (held_date in unique(train_raw$Date)) {
+  validation_rows <- which(train_raw$Date == held_date)
+  fold_train_raw <- train_raw[-validation_rows, ]
+  fold_validation_raw <- train_raw[validation_rows, ]
+
+  fold_scaled <- standardize_data(
+    fold_train_raw,
+    fold_validation_raw,
+    continuous_variables
+  )
+
+  for (model_name in names(model_formulas)) {
+    fold_model <- glm(
+      model_formulas[[model_name]],
+      data = fold_scaled$train,
+      family = binomial(link = "logit"),
+      control = glm.control(maxit = 100, epsilon = 1e-8)
+    )
+
+    oof_predictions[[model_name]][validation_rows] <- predict(
+      fold_model,
+      newdata = fold_scaled$test,
+      type = "response"
+    )
+  }
+}
+
+# 12. Select a threshold using Youden's J
+choose_youden_threshold <- function(actual, probability) {
+  threshold_grid <- sort(unique(c(0, probability, 1)))
+
+  youden <- sapply(threshold_grid, function(threshold) {
+    predicted <- as.integer(probability >= threshold)
+
+    tp <- sum(actual == 1 & predicted == 1)
+    tn <- sum(actual == 0 & predicted == 0)
+    fp <- sum(actual == 0 & predicted == 1)
+    fn <- sum(actual == 1 & predicted == 0)
+
+    sensitivity <- tp / (tp + fn)
+    specificity <- tn / (tn + fp)
+
+    sensitivity + specificity - 1
+  })
+
+  best_threshold <- threshold_grid[which.max(youden)]
+  best_threshold
+}
+
+oof_thresholds <- lapply(
+  oof_predictions,
+  function(probability) {
+    choose_youden_threshold(train_raw$occupied, probability)
+  }
+)
+
+# 13. Inspect training model fit
+training_comparison <- data.frame(
+  Model = names(models),
+  AIC = sapply(models, AIC),
+  BIC = sapply(models, BIC),
+  Converged = sapply(models, function(x) x$converged)
+)
+
+# 14. Evaluate the models on the final testing set
+testing_results <- do.call(
+  rbind,
+  lapply(names(models), function(model_name) {
+    threshold <- oof_thresholds[[model_name]]
+    metrics <- classification_metrics(
+      test$occupied,
+      test_probabilities[[model_name]],
+      threshold
+    )
+
+    data.frame(
+      Model = model_name,
+      Threshold = threshold,
+      metrics
+    )
+  })
+)
+
+# 15. Inspect the selected two-sensor model
+selected_model <- models[["M2: CO2 + Temperature"]]
+summary(selected_model)
+exp(coef(selected_model))
+
+# 16. Calculate the final testing confusion matrix
+selected_probability <- test_probabilities[[
+  "M2: CO2 + Temperature"
+]]
+selected_threshold <- oof_thresholds[[
+  "M2: CO2 + Temperature"
+]]
+
+selected_prediction <- as.integer(
+  selected_probability >= selected_threshold
+)
+
+table(
+  Actual = test$occupied,
+  Predicted = selected_prediction
+)
+```
+
+## H.4 Supplementary model comparison
+
+```{r}
+report_table(
+  model_comparison[, c(
+    "Model", "AIC", "BIC", "McFadden_R2",
+    "OOF_Threshold", "Test_ROC_AUC",
+    "Test_PR_AUC", "Test_Brier", "Test_LogLoss"
+  )],
+  digits = 4,
+  caption = "Supplementary model comparison table"
+)
+```
+
+\newpage
+
+## H.5 AI assistance disclosure
+
+Alongside my own knowledge and skills, I used ChatGPT and Gemini po as supplementary AI tools while working on this research investigation. Gemini was particularly useful for answering brief and applied queries relating to R and statistical analysis, such as how to prepare variables for logistic regression and how to evaluate classification models.
+
+Furthermore, I used ChatGPT to help me with certain snippets of the coding process. This included explaining statistical concepts and lessons, and helping me understand how functions such as glm(), predict(), and other evaluation functions work. In addition, I used it to check and enhance my grammar po, as well as to refine some of the explanations and interpretations in the research paper.
+
+All AI-generated suggestions were reviewed and evaluated before being used. I made sure that I understood the code, the statistical methods, the model comparisons, and the results presented in this work. Where appropriate, I checked and revised po the content to ensure that it accurately represented my understanding. I am therefore confident that I can clearly discuss the information regarding the codes, processes, results, and decisions that have been undertaken within this research investigation.
+
+# IX. References and Citations
+
+[1] Singh, A., & Chaudhari, S. (2018). *Room Occupancy Estimation* [Dataset]. UCI Machine Learning Repository. <https://doi.org/10.24432/C5P605>
+
+[2] Singh, A. P., Jain, V., Chaudhari, S., Kraemer, F. A., Werner, S., & Garg, V. (2018). Machine Learning-Based Occupancy Estimation Using Multivariate Sensor Nodes. *2018 IEEE Globecom Workshops (GC Wkshps)*, Abu Dhabi, United Arab Emirates, pp. 1–6. <https://doi.org/10.1109/GLOCOMW.2018.8644432>
