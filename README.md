@@ -5,7 +5,7 @@
 **Author:** Love Romelyn Odarve  
 **Course:** DS211 - Linear and Nonlinear Models  
 **Program:** BS Data Science - 2B  
-**Institution:** University of Science and Technology of Southern Philippines
+**Institution:** University of Science and Technology of Southern Philippines, CDO
 
 ## Overview
 
