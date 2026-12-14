@@ -43,10 +43,10 @@ The findings suggest that simpler sensor combinations may support future camera-
 
 ## Tools Used
 
-- R and RStudio — Statistical analysis and modeling
-- R Markdown — Reproducible research documentation
-- Canva — Research poster design and visual presentation
-- GitHub — Research documentation and accessibility
+- R and RStudio: Statistical analysis and modeling
+- R Markdown: Reproducible research documentation
+- Canva Pro: Research poster design and visual presentation
+- GitHub: Research documentation and accessibility
 
 ## Dataset Source
 
