@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Odarve_Love_DS211_Research Poster.png" alt="PRESENSE Research Poster" width="800">
+</p>
+
 # PRESENSE
 
 ### Camera-Free Room Occupancy Detection: Evaluating Minimal Environmental Sensor Combinations Through Logistic Regression
